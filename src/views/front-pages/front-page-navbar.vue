@@ -14,7 +14,7 @@ import { useConfigStore } from '@core/stores/config'
 import { useI18n } from 'vue-i18n'
 import logoDark from '@images/logo/logo-dark.png'
 import logoLight from '@images/logo/logo-light.png'
-import { accountInitials, currentAccount } from '@/utils/account.js'
+import { currentAccount } from '@/utils/account.js'
 
 const props = defineProps({ activeId: String })
 
@@ -235,7 +235,7 @@ const logout = async () => {
               :class="route.path.startsWith('/user') ? 'active-drawer-link' : ''"
               @click="sidebar = false"
             >
-              <span class="account-circle account-circle--small me-2">{{ accountInitials(account) }}</span>
+              <span class="account-circle account-circle--small me-2"><VIcon icon="tabler-user-filled" size="16" /></span>
               <span>{{ t('profile') }}</span>
             </RouterLink>
 
@@ -511,19 +511,17 @@ const logout = async () => {
               <button
                 v-bind="props"
                 type="button"
-                class="ms-sm-3 ms-1 profile-main-btn"
+                class="ms-sm-3 ms-1 account-circle profile-main-btn"
                 :aria-label="t('profile')"
               >
-                <span class="account-circle">{{ accountInitials(account) }}</span>
-                <span v-if="account.name" class="profile-main-btn__name">{{ account.name }}</span>
-                <VIcon icon="tabler-chevron-down" size="16" class="profile-main-btn__arrow" />
+                <VIcon icon="tabler-user-filled" size="22" />
               </button>
             </template>
 
             <VList class="settings-menu-list pa-2" style="border-radius: 12px">
               <!-- Who is signed in -->
               <div class="account-summary">
-                <span class="account-circle account-circle--large">{{ accountInitials(account) }}</span>
+                <span class="account-circle"><VIcon icon="tabler-user-filled" size="22" /></span>
                 <div class="account-summary__text">
                   <div class="account-summary__name">{{ account.name }}</div>
                   <div class="account-summary__email" dir="ltr">{{ account.email }}</div>
@@ -717,83 +715,34 @@ const logout = async () => {
 .account-circle {
   display: inline-grid;
   flex-shrink: 0;
-  width: 34px;
-  height: 34px;
+  width: 42px;
+  height: 42px;
   border-radius: 50%;
   background: linear-gradient(135deg, #ff6b00 0%, #ff3e1d 100%);
   color: #fff;
-  font-size: 0.8rem;
-  font-weight: 800;
-  line-height: 1;
   place-items: center;
 }
 
 .account-circle--small {
   width: 28px;
   height: 28px;
-  font-size: 0.7rem;
-}
-
-.account-circle--large {
-  width: 42px;
-  height: 42px;
-  font-size: 0.95rem;
 }
 
 .profile-main-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  height: 44px;
-  padding: 4px;
-  padding-inline-end: 12px;
-  border: 1px solid rgba(255, 107, 0, 0.4);
-  border-radius: 999px;
-  background: rgba(255, 107, 0, 0.1);
-  color: inherit;
+  border: 0;
+  box-shadow: 0 4px 14px rgba(255, 107, 0, 0.35);
   cursor: pointer;
-  font-family: inherit;
-  transition: background-color 0.2s ease, border-color 0.2s ease;
+  transition: box-shadow 0.2s ease, transform 0.2s ease;
 
   &:hover,
   &[aria-expanded="true"] {
-    border-color: rgba(255, 107, 0, 0.8);
-    background: rgba(255, 107, 0, 0.18);
+    box-shadow: 0 6px 20px rgba(255, 107, 0, 0.55);
+    transform: translateY(-1px);
   }
 
   &:focus-visible {
     outline: 2px solid #ff6b00;
-    outline-offset: 2px;
-  }
-
-  &[aria-expanded="true"] .profile-main-btn__arrow {
-    transform: rotate(180deg);
-  }
-}
-
-.profile-main-btn__name {
-  overflow: hidden;
-  max-width: 110px;
-  font-size: 0.9rem;
-  font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.profile-main-btn__arrow {
-  opacity: 0.7;
-  transition: transform 0.2s ease;
-}
-
-@media (max-width: 1279px) {
-  .profile-main-btn {
-    gap: 0;
-    padding-inline-end: 4px;
-  }
-
-  .profile-main-btn__name,
-  .profile-main-btn__arrow {
-    display: none;
+    outline-offset: 3px;
   }
 }
 
