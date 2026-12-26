@@ -107,7 +107,7 @@ const isCompareModeLayout = computed(() => compareStore.isCompareMode && route.p
   }
 }
 
-/* ✅ Subtle Static Automotive Icons Background Pattern */
+/* ✅ Subtle Static Car Brand Logos Background Pattern */
 .bg-pattern {
   position: fixed;
   inset: 0;
@@ -115,10 +115,10 @@ const isCompareModeLayout = computed(() => compareStore.isCompareMode && route.p
   z-index: 0;
   opacity: 0.02;
   background-color: #94a3b8;
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg transform='translate(18,18) rotate(-8 24 14)'%3E%3Cpath d='M5 18h3l3-7h18l5 7h5a3 3 0 0 1 3 3v4h-5'/%3E%3Cpath d='M13 25h16'/%3E%3Ccircle cx='11' cy='25' r='3.5'/%3E%3Ccircle cx='33' cy='25' r='3.5'/%3E%3Cpath d='M2 18v5a2 2 0 0 0 2 2h3'/%3E%3C/g%3E%3Cg transform='translate(142,20) rotate(10 18 18)'%3E%3Cpath d='M6 25a15 15 0 1 1 24 0'/%3E%3Ccircle cx='18' cy='18' r='2.5'/%3E%3Cpath d='M18 18l7-6'/%3E%3Cpath d='M18 6v2M9 10l1.5 1.5M27 10l-1.5 1.5'/%3E%3C/g%3E%3Cg transform='translate(78,86) rotate(-12 18 18)'%3E%3Ccircle cx='18' cy='18' r='13'/%3E%3Ccircle cx='18' cy='18' r='3.5'/%3E%3Cpath d='M6 16h8.5M21.5 16H30M18 21.5V31'/%3E%3C/g%3E%3Cg transform='translate(186,92) rotate(14 18 18)'%3E%3Ccircle cx='18' cy='18' r='13'/%3E%3Ccircle cx='18' cy='18' r='7.5'/%3E%3Ccircle cx='18' cy='18' r='2'/%3E%3Cpath d='M18 10.5v5.5M18 20v5.5M10.5 18h5.5M20 18h5.5'/%3E%3C/g%3E%3Cg transform='translate(24,158) rotate(8 16 16)'%3E%3Crect x='4' y='4' width='24' height='24' rx='6'/%3E%3Cpath d='M10 10v12M16 10v12M22 10v7M10 16h12'/%3E%3C/g%3E%3Cg transform='translate(132,160) rotate(-14 18 14)'%3E%3Crect x='3' y='7' width='15' height='12' rx='4'/%3E%3Ccircle cx='8.5' cy='13' r='1.8'/%3E%3Cpath d='M18 13h13v4M26 13v3'/%3E%3C/g%3E%3Cg transform='translate(192,190) rotate(6 14 14)'%3E%3Cpath d='M15 3L7 16h7l-2 9 9-13h-7l1-9z'/%3E%3C/g%3E%3Cg transform='translate(80,192) rotate(-6 16 16)'%3E%3Cpath d='M5 24h20l3-6H8l-3 6z'/%3E%3Cpath d='M10 18l3-7h10l3 7'/%3E%3Ccircle cx='11' cy='24' r='2'/%3E%3Ccircle cx='23' cy='24' r='2'/%3E%3C/g%3E%3C/svg%3E");
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg transform='translate(18,18) rotate(-8 24 14)'%3E%3Cpath d='M5 18h3l3-7h18l5 7h5a3 3 0 0 1 3 3v4h-5'/%3E%3Cpath d='M13 25h16'/%3E%3Ccircle cx='11' cy='25' r='3.5'/%3E%3Ccircle cx='33' cy='25' r='3.5'/%3E%3Cpath d='M2 18v5a2 2 0 0 0 2 2h3'/%3E%3C/g%3E%3Cg transform='translate(142,20) rotate(10 18 18)'%3E%3Cpath d='M6 25a15 15 0 1 1 24 0'/%3E%3Ccircle cx='18' cy='18' r='2.5'/%3E%3Cpath d='M18 18l7-6'/%3E%3Cpath d='M18 6v2M9 10l1.5 1.5M27 10l-1.5 1.5'/%3E%3C/g%3E%3Cg transform='translate(78,86) rotate(-12 18 18)'%3E%3Ccircle cx='18' cy='18' r='13'/%3E%3Ccircle cx='18' cy='18' r='3.5'/%3E%3Cpath d='M6 16h8.5M21.5 16H30M18 21.5V31'/%3E%3C/g%3E%3Cg transform='translate(186,92) rotate(14 18 18)'%3E%3Ccircle cx='18' cy='18' r='13'/%3E%3Ccircle cx='18' cy='18' r='7.5'/%3E%3Ccircle cx='18' cy='18' r='2'/%3E%3Cpath d='M18 10.5v5.5M18 20v5.5M10.5 18h5.5M20 18h5.5'/%3E%3C/g%3E%3Cg transform='translate(24,158) rotate(8 16 16)'%3E%3Crect x='4' y='4' width='24' height='24' rx='6'/%3E%3Cpath d='M10 10v12M16 10v12M22 10v7M10 16h12'/%3E%3C/g%3E%3Cg transform='translate(132,160) rotate(-14 18 14)'%3E%3Crect x='3' y='7' width='15' height='12' rx='4'/%3E%3Ccircle cx='8.5' cy='13' r='1.8'/%3E%3Cpath d='M18 13h13v4M26 13v3'/%3E%3C/g%3E%3Cg transform='translate(192,190) rotate(6 14 14)'%3E%3Cpath d='M15 3L7 16h7l-2 9 9-13h-7l1-9z'/%3E%3C/g%3E%3Cg transform='translate(80,192) rotate(-6 16 16)'%3E%3Cpath d='M5 24h20l3-6H8l-3 6z'/%3E%3Cpath d='M10 18l3-7h10l3 7'/%3E%3Ccircle cx='11' cy='24' r='2'/%3E%3Ccircle cx='23' cy='24' r='2'/%3E%3C/g%3E%3C/svg%3E");
-  -webkit-mask-size: 240px 240px;
-  mask-size: 240px 240px;
+  -webkit-mask-image: url('@/assets/images/car-brands-pattern.webp');
+  mask-image: url('@/assets/images/car-brands-pattern.webp');
+  -webkit-mask-size: 480px 240px;
+  mask-size: 480px 240px;
   -webkit-mask-repeat: repeat;
   mask-repeat: repeat;
 }
