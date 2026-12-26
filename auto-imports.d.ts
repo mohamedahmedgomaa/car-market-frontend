@@ -10,6 +10,8 @@ declare global {
   const COOKIE_MAX_AGE_1_YEAR: typeof import('./src/utils/constants.js')['COOKIE_MAX_AGE_1_YEAR']
   const EffectScope: typeof import('vue')['EffectScope']
   const acceptHMRUpdate: typeof import('pinia')['acceptHMRUpdate']
+  const accountInitials: typeof import('./src/utils/account.js')['accountInitials']
+  const accountPhoto: typeof import('./src/utils/account.js')['accountPhoto']
   const activeApiRequests: typeof import('./src/composables/useApiProgress.js')['activeApiRequests']
   const addVideoBanner: typeof import('./src/utils/videoBannerStorage.js')['addVideoBanner']
   const alphaDashValidator: typeof import('./src/@core/utils/validators.js')['alphaDashValidator']
@@ -19,6 +21,7 @@ declare global {
   const avatarText: typeof import('./src/@core/utils/formatters.js')['avatarText']
   const betweenValidator: typeof import('./src/@core/utils/validators.js')['betweenValidator']
   const brandArabicMap: typeof import('./src/utils/brandTranslations.js')['brandArabicMap']
+  const clearSellerSession: typeof import('./src/utils/account.js')['clearSellerSession']
   const commonArabicTranslations: typeof import('./src/utils/brandTranslations.js')['commonArabicTranslations']
   const computed: typeof import('vue')['computed']
   const computedAsync: typeof import('@vueuse/core')['computedAsync']
@@ -41,6 +44,7 @@ declare global {
   const createTemplatePromise: typeof import('@vueuse/core')['createTemplatePromise']
   const createUnrefFn: typeof import('@vueuse/core')['createUnrefFn']
   const createUrl: typeof import('./src/@core/composable/createUrl.js')['createUrl']
+  const currentAccount: typeof import('./src/utils/account.js')['currentAccount']
   const customBrandFilter: typeof import('./src/utils/brandTranslations.js')['customBrandFilter']
   const customRef: typeof import('vue')['customRef']
   const debouncedRef: typeof import('@vueuse/core')['debouncedRef']
@@ -54,6 +58,8 @@ declare global {
   const effectScope: typeof import('vue')['effectScope']
   const emailValidator: typeof import('./src/@core/utils/validators.js')['emailValidator']
   const extendRef: typeof import('@vueuse/core')['extendRef']
+  const fetchListedBrandTypes: typeof import('./src/utils/listedBrands.js')['fetchListedBrandTypes']
+  const fetchListings: typeof import('./src/utils/listings.js')['fetchListings']
   const formatDate: typeof import('./src/@core/utils/formatters.js')['formatDate']
   const formatDateToMonthShort: typeof import('./src/@core/utils/formatters.js')['formatDateToMonthShort']
   const getActivePinia: typeof import('pinia')['getActivePinia']
@@ -116,6 +122,7 @@ declare global {
   const onUnmounted: typeof import('vue')['onUnmounted']
   const onUpdated: typeof import('vue')['onUpdated']
   const onWatcherCleanup: typeof import('vue')['onWatcherCleanup']
+  const onlyListedBrands: typeof import('./src/utils/listedBrands.js')['onlyListedBrands']
   const paginationMeta: typeof import('./src/utils/paginationMeta.js')['paginationMeta']
   const passwordValidator: typeof import('./src/@core/utils/validators.js')['passwordValidator']
   const pausableWatch: typeof import('@vueuse/core')['pausableWatch']
@@ -125,6 +132,7 @@ declare global {
   const processCarImages: typeof import('./src/utils/imageProcessor.js')['processCarImages']
   const provide: typeof import('vue')['provide']
   const provideLocal: typeof import('@vueuse/core')['provideLocal']
+  const rankListings: typeof import('./src/utils/smartSearch.js')['rankListings']
   const reactify: typeof import('@vueuse/core')['reactify']
   const reactifyObject: typeof import('@vueuse/core')['reactifyObject']
   const reactive: typeof import('vue')['reactive']
@@ -142,15 +150,19 @@ declare global {
   const registerPlugins: typeof import('./src/@core/utils/plugins.js')['registerPlugins']
   const removeVideoBanner: typeof import('./src/utils/videoBannerStorage.js')['removeVideoBanner']
   const requiredValidator: typeof import('./src/@core/utils/validators.js')['requiredValidator']
+  const resizeImage: typeof import('./src/utils/resizeImage.js')['resizeImage']
   const resolveComponent: typeof import('vue')['resolveComponent']
   const resolveRef: typeof import('@vueuse/core')['resolveRef']
+  const resolveSearchType: typeof import('./src/utils/smartSearch.js')['resolveSearchType']
   const resolveUnref: typeof import('@vueuse/core')['resolveUnref']
   const resolveVideoSource: typeof import('./src/utils/videoBannerStorage.js')['resolveVideoSource']
   const resolveVuetifyTheme: typeof import('./src/@core/utils/vuetify.js')['resolveVuetifyTheme']
   const rgbaToHex: typeof import('./src/@core/utils/colorConverter.js')['rgbaToHex']
   const sanitizeImageFileName: typeof import('./src/utils/imageProcessor.js')['sanitizeImageFileName']
+  const saveAccountData: typeof import('./src/utils/account.js')['saveAccountData']
   const saveStoredVideoBanners: typeof import('./src/utils/videoBannerStorage.js')['saveStoredVideoBanners']
   const saveVideoBlob: typeof import('./src/utils/videoBannerStorage.js')['saveVideoBlob']
+  const searchListings: typeof import('./src/utils/smartSearch.js')['searchListings']
   const setActivePinia: typeof import('pinia')['setActivePinia']
   const setBannerLink: typeof import('./src/utils/bannerLinkStorage.js')['setBannerLink']
   const setMapStoreSuffix: typeof import('pinia')['setMapStoreSuffix']
@@ -365,6 +377,7 @@ declare global {
   const useWindowFocus: typeof import('@vueuse/core')['useWindowFocus']
   const useWindowScroll: typeof import('@vueuse/core')['useWindowScroll']
   const useWindowSize: typeof import('@vueuse/core')['useWindowSize']
+  const userSession: typeof import('./src/utils/account.js')['userSession']
   const watch: typeof import('vue')['watch']
   const watchArray: typeof import('@vueuse/core')['watchArray']
   const watchAtMost: typeof import('@vueuse/core')['watchAtMost']
@@ -398,6 +411,7 @@ declare module 'vue' {
     readonly COOKIE_MAX_AGE_1_YEAR: UnwrapRef<typeof import('./src/utils/constants.js')['COOKIE_MAX_AGE_1_YEAR']>
     readonly EffectScope: UnwrapRef<typeof import('vue')['EffectScope']>
     readonly acceptHMRUpdate: UnwrapRef<typeof import('pinia')['acceptHMRUpdate']>
+    readonly accountInitials: UnwrapRef<typeof import('./src/utils/account.js')['accountInitials']>
     readonly activeApiRequests: UnwrapRef<typeof import('./src/composables/useApiProgress.js')['activeApiRequests']>
     readonly addVideoBanner: UnwrapRef<typeof import('./src/utils/videoBannerStorage.js')['addVideoBanner']>
     readonly alphaDashValidator: UnwrapRef<typeof import('./src/@core/utils/validators.js')['alphaDashValidator']>
@@ -407,6 +421,7 @@ declare module 'vue' {
     readonly avatarText: UnwrapRef<typeof import('./src/@core/utils/formatters.js')['avatarText']>
     readonly betweenValidator: UnwrapRef<typeof import('./src/@core/utils/validators.js')['betweenValidator']>
     readonly brandArabicMap: UnwrapRef<typeof import('./src/utils/brandTranslations.js')['brandArabicMap']>
+    readonly clearSellerSession: UnwrapRef<typeof import('./src/utils/account.js')['clearSellerSession']>
     readonly commonArabicTranslations: UnwrapRef<typeof import('./src/utils/brandTranslations.js')['commonArabicTranslations']>
     readonly computed: UnwrapRef<typeof import('vue')['computed']>
     readonly computedAsync: UnwrapRef<typeof import('@vueuse/core')['computedAsync']>
@@ -429,6 +444,7 @@ declare module 'vue' {
     readonly createTemplatePromise: UnwrapRef<typeof import('@vueuse/core')['createTemplatePromise']>
     readonly createUnrefFn: UnwrapRef<typeof import('@vueuse/core')['createUnrefFn']>
     readonly createUrl: UnwrapRef<typeof import('./src/@core/composable/createUrl.js')['createUrl']>
+    readonly currentAccount: UnwrapRef<typeof import('./src/utils/account.js')['currentAccount']>
     readonly customBrandFilter: UnwrapRef<typeof import('./src/utils/brandTranslations.js')['customBrandFilter']>
     readonly customRef: UnwrapRef<typeof import('vue')['customRef']>
     readonly debouncedRef: UnwrapRef<typeof import('@vueuse/core')['debouncedRef']>
@@ -442,6 +458,8 @@ declare module 'vue' {
     readonly effectScope: UnwrapRef<typeof import('vue')['effectScope']>
     readonly emailValidator: UnwrapRef<typeof import('./src/@core/utils/validators.js')['emailValidator']>
     readonly extendRef: UnwrapRef<typeof import('@vueuse/core')['extendRef']>
+    readonly fetchListedBrandTypes: UnwrapRef<typeof import('./src/utils/listedBrands.js')['fetchListedBrandTypes']>
+    readonly fetchListings: UnwrapRef<typeof import('./src/utils/listings.js')['fetchListings']>
     readonly formatDate: UnwrapRef<typeof import('./src/@core/utils/formatters.js')['formatDate']>
     readonly formatDateToMonthShort: UnwrapRef<typeof import('./src/@core/utils/formatters.js')['formatDateToMonthShort']>
     readonly getActivePinia: UnwrapRef<typeof import('pinia')['getActivePinia']>
@@ -504,6 +522,7 @@ declare module 'vue' {
     readonly onUnmounted: UnwrapRef<typeof import('vue')['onUnmounted']>
     readonly onUpdated: UnwrapRef<typeof import('vue')['onUpdated']>
     readonly onWatcherCleanup: UnwrapRef<typeof import('vue')['onWatcherCleanup']>
+    readonly onlyListedBrands: UnwrapRef<typeof import('./src/utils/listedBrands.js')['onlyListedBrands']>
     readonly paginationMeta: UnwrapRef<typeof import('./src/utils/paginationMeta.js')['paginationMeta']>
     readonly passwordValidator: UnwrapRef<typeof import('./src/@core/utils/validators.js')['passwordValidator']>
     readonly pausableWatch: UnwrapRef<typeof import('@vueuse/core')['pausableWatch']>
@@ -513,6 +532,7 @@ declare module 'vue' {
     readonly processCarImages: UnwrapRef<typeof import('./src/utils/imageProcessor.js')['processCarImages']>
     readonly provide: UnwrapRef<typeof import('vue')['provide']>
     readonly provideLocal: UnwrapRef<typeof import('@vueuse/core')['provideLocal']>
+    readonly rankListings: UnwrapRef<typeof import('./src/utils/smartSearch.js')['rankListings']>
     readonly reactify: UnwrapRef<typeof import('@vueuse/core')['reactify']>
     readonly reactifyObject: UnwrapRef<typeof import('@vueuse/core')['reactifyObject']>
     readonly reactive: UnwrapRef<typeof import('vue')['reactive']>
@@ -532,13 +552,16 @@ declare module 'vue' {
     readonly requiredValidator: UnwrapRef<typeof import('./src/@core/utils/validators.js')['requiredValidator']>
     readonly resolveComponent: UnwrapRef<typeof import('vue')['resolveComponent']>
     readonly resolveRef: UnwrapRef<typeof import('@vueuse/core')['resolveRef']>
+    readonly resolveSearchType: UnwrapRef<typeof import('./src/utils/smartSearch.js')['resolveSearchType']>
     readonly resolveUnref: UnwrapRef<typeof import('@vueuse/core')['resolveUnref']>
     readonly resolveVideoSource: UnwrapRef<typeof import('./src/utils/videoBannerStorage.js')['resolveVideoSource']>
     readonly resolveVuetifyTheme: UnwrapRef<typeof import('./src/@core/utils/vuetify.js')['resolveVuetifyTheme']>
     readonly rgbaToHex: UnwrapRef<typeof import('./src/@core/utils/colorConverter.js')['rgbaToHex']>
     readonly sanitizeImageFileName: UnwrapRef<typeof import('./src/utils/imageProcessor.js')['sanitizeImageFileName']>
+    readonly saveAccountData: UnwrapRef<typeof import('./src/utils/account.js')['saveAccountData']>
     readonly saveStoredVideoBanners: UnwrapRef<typeof import('./src/utils/videoBannerStorage.js')['saveStoredVideoBanners']>
     readonly saveVideoBlob: UnwrapRef<typeof import('./src/utils/videoBannerStorage.js')['saveVideoBlob']>
+    readonly searchListings: UnwrapRef<typeof import('./src/utils/smartSearch.js')['searchListings']>
     readonly setActivePinia: UnwrapRef<typeof import('pinia')['setActivePinia']>
     readonly setBannerLink: UnwrapRef<typeof import('./src/utils/bannerLinkStorage.js')['setBannerLink']>
     readonly setMapStoreSuffix: UnwrapRef<typeof import('pinia')['setMapStoreSuffix']>
@@ -753,6 +776,7 @@ declare module 'vue' {
     readonly useWindowFocus: UnwrapRef<typeof import('@vueuse/core')['useWindowFocus']>
     readonly useWindowScroll: UnwrapRef<typeof import('@vueuse/core')['useWindowScroll']>
     readonly useWindowSize: UnwrapRef<typeof import('@vueuse/core')['useWindowSize']>
+    readonly userSession: UnwrapRef<typeof import('./src/utils/account.js')['userSession']>
     readonly watch: UnwrapRef<typeof import('vue')['watch']>
     readonly watchArray: UnwrapRef<typeof import('@vueuse/core')['watchArray']>
     readonly watchAtMost: UnwrapRef<typeof import('@vueuse/core')['watchAtMost']>

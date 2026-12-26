@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import CarsSection from '@/views/front-pages/landing-page/cars-section.vue'
+import { currentAccount, userSession } from '@/utils/account.js'
 
 definePage({
   meta: { layout: 'front', public: false },
@@ -14,21 +15,18 @@ const router = useRouter()
 const userId = ref(null)
 const isLoaded = ref(false)
 
+// Favorites belong to regular users; a showroom account has none
+const isSellerAccount = ref(false)
+
 const ensureAuth = () => {
-  const token = localStorage.getItem('user_token')
-  if (!token) {
+  const account = currentAccount()
+  if (!account.type) {
     router.push('/login')
     return false
   }
 
-  try {
-    const user = JSON.parse(localStorage.getItem('user_data') || '{}')
-    userId.value = user.id
-  } catch (e) {
-    console.error('Error parsing user data', e)
-    router.push('/login')
-    return false
-  }
+  isSellerAccount.value = account.type === 'seller'
+  userId.value = userSession().userId
 
   return true
 }
@@ -99,6 +97,21 @@ onMounted(async () => {
           :showViewAll="false"
           :params="favoriteParams"
         />
+
+        <div v-else-if="isSellerAccount" class="py-12 text-center">
+          <VIcon icon="tabler-heart-off" size="48" color="primary" class="mb-4" />
+          <h2 class="text-h5 font-weight-black mb-2">
+            {{ $i18n.locale === 'ar' ? 'المفضلة متاحة لحسابات المستخدمين' : 'Favorites are for personal accounts' }}
+          </h2>
+          <p class="text-body-1 opacity-70 mb-6">
+            {{ $i18n.locale === 'ar'
+              ? 'أنت داخل بحساب معرض. لو عايز تحفظ عربيات، ادخل بحسابك الشخصي.'
+              : 'You are signed in as a showroom. Sign in with a personal account to save cars.' }}
+          </p>
+          <VBtn color="primary" rounded="pill" to="/seller/dashboard" class="font-weight-bold">
+            {{ $i18n.locale === 'ar' ? 'لوحة تحكم المعرض' : 'Showroom dashboard' }}
+          </VBtn>
+        </div>
       </div>
 
       <div v-else class="py-12 text-center">

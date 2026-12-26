@@ -14,6 +14,7 @@ import { useConfigStore } from '@core/stores/config'
 import { useI18n } from 'vue-i18n'
 import logoDark from '@images/logo/logo-dark.png'
 import logoLight from '@images/logo/logo-light.png'
+import { accountInitials, currentAccount } from '@/utils/account.js'
 
 const props = defineProps({ activeId: String })
 
@@ -80,6 +81,11 @@ const isSeller = computed(() => {
   return !!localStorage.getItem('seller_token')
 })
 
+const account = computed(() => {
+  authKey.value
+  return currentAccount().data || {}
+})
+
 const isLoggedIn = computed(() => {
   authKey.value // ✅ makes it reactive
   return !!(localStorage.getItem('user_token') || localStorage.getItem('seller_token'))
@@ -89,13 +95,8 @@ const isLoggedIn = computed(() => {
 const safeLangConfig = computed(() => themeConfig.app.i18n.langConfig || [])
 
 const logout = async () => {
-  const userAuth = useUserAuth()
-  const sellerAuth = useSellerAuth()
-  if (isSeller.value) {
-    await sellerAuth.logout()
-  } else {
-    await userAuth.logout()
-  }
+  if (isSeller.value) await useSellerAuth().logout()
+  if (localStorage.getItem('user_token')) await useUserAuth().logout()
 
   sidebar.value = false
 
@@ -234,6 +235,7 @@ const logout = async () => {
               :class="route.path.startsWith('/user') ? 'active-drawer-link' : ''"
               @click="sidebar = false"
             >
+              <span class="account-circle account-circle--small me-2">{{ accountInitials(account) }}</span>
               <span>{{ t('profile') }}</span>
             </RouterLink>
 
@@ -348,7 +350,7 @@ const logout = async () => {
         </div>
 
         <!-- ✅ Links (Desktop) -->
-        <div class="nav-links-pill align-center d-none d-md-flex mx-auto">
+        <div class="nav-links-pill align-center d-none d-md-flex">
           <RouterLink
             to="/user/cars"
             class="nav-link font-weight-bold"
@@ -506,19 +508,29 @@ const logout = async () => {
           <!-- ✅ Unified User Menu (After Login) -->
           <VMenu close-on-content-click="false" offset="12px" width="260">
             <template #activator="{ props }">
-              <VBtn
+              <button
                 v-bind="props"
-                variant="tonal"
+                type="button"
                 class="ms-sm-3 ms-1 profile-main-btn"
-                icon
-                rounded="circle"
-                style="width: 42px; height: 42px;"
+                :aria-label="t('profile')"
               >
-                <VIcon icon="tabler-user" size="22" />
-              </VBtn>
+                <span class="account-circle">{{ accountInitials(account) }}</span>
+                <span v-if="account.name" class="profile-main-btn__name">{{ account.name }}</span>
+                <VIcon icon="tabler-chevron-down" size="16" class="profile-main-btn__arrow" />
+              </button>
             </template>
 
             <VList class="settings-menu-list pa-2" style="border-radius: 12px">
+              <!-- Who is signed in -->
+              <div class="account-summary">
+                <span class="account-circle account-circle--large">{{ accountInitials(account) }}</span>
+                <div class="account-summary__text">
+                  <div class="account-summary__name">{{ account.name }}</div>
+                  <div class="account-summary__email" dir="ltr">{{ account.email }}</div>
+                </div>
+              </div>
+              <VDivider class="my-2" />
+
               <!-- Showroom Options for Sellers -->
               <VListItem
                 v-if="isSeller"
@@ -627,8 +639,11 @@ const logout = async () => {
 
 <style lang="scss" scoped>
 .nav-links-pill {
-  gap: 8px;
+  flex: 1 1 auto;
+  justify-content: space-evenly;
+  gap: 4px;
   padding: 4px;
+  margin-inline: clamp(0px, 2vw, 32px);
   border-radius: 99px;
 }
 
@@ -636,15 +651,27 @@ const logout = async () => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.94rem;
+  font-size: 1.05rem;
   font-weight: 750;
   transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
   position: relative;
-  padding: 7px 18px;
+  padding: 7px clamp(8px, 1.3vw, 18px);
   border-radius: 99px;
   border: 1px solid transparent;
   white-space: nowrap;
-  height: 38px;
+  height: 42px;
+}
+
+@media (max-width: 1279px) {
+  .nav-links-pill {
+    gap: 0;
+    margin-inline: 0;
+  }
+
+  .nav-link {
+    padding-inline: 4px;
+    font-size: 0.88rem;
+  }
 }
 
 .active-link {
@@ -684,16 +711,117 @@ const logout = async () => {
       background: rgba(47, 43, 61, 0.08);
     }
   }
-  .profile-main-btn {
-    border: 1px solid rgba(47, 43, 61, 0.15) !important;
-    background: rgba(47, 43, 61, 0.05) !important;
-    color: rgba(47, 43, 61, 0.9) !important;
-    &:hover {
-      background: rgba(47, 43, 61, 0.1) !important;
-      border-color: rgba(47, 43, 61, 0.3) !important;
-      transform: translateY(-2px);
-    }
+}
+
+/* Account button */
+.account-circle {
+  display: inline-grid;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #ff6b00 0%, #ff3e1d 100%);
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 800;
+  line-height: 1;
+  place-items: center;
+}
+
+.account-circle--small {
+  width: 28px;
+  height: 28px;
+  font-size: 0.7rem;
+}
+
+.account-circle--large {
+  width: 42px;
+  height: 42px;
+  font-size: 0.95rem;
+}
+
+.profile-main-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 4px;
+  padding-inline-end: 12px;
+  border: 1px solid rgba(255, 107, 0, 0.4);
+  border-radius: 999px;
+  background: rgba(255, 107, 0, 0.1);
+  color: inherit;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+
+  &:hover,
+  &[aria-expanded="true"] {
+    border-color: rgba(255, 107, 0, 0.8);
+    background: rgba(255, 107, 0, 0.18);
   }
+
+  &:focus-visible {
+    outline: 2px solid #ff6b00;
+    outline-offset: 2px;
+  }
+
+  &[aria-expanded="true"] .profile-main-btn__arrow {
+    transform: rotate(180deg);
+  }
+}
+
+.profile-main-btn__name {
+  overflow: hidden;
+  max-width: 110px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-main-btn__arrow {
+  opacity: 0.7;
+  transition: transform 0.2s ease;
+}
+
+@media (max-width: 1279px) {
+  .profile-main-btn {
+    gap: 0;
+    padding-inline-end: 4px;
+  }
+
+  .profile-main-btn__name,
+  .profile-main-btn__arrow {
+    display: none;
+  }
+}
+
+.account-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+}
+
+.account-summary__text {
+  min-width: 0;
+}
+
+.account-summary__name {
+  overflow: hidden;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-summary__email {
+  overflow: hidden;
+  font-size: 0.8rem;
+  opacity: 0.65;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* is-dark-theme navbar links style */
@@ -713,16 +841,6 @@ const logout = async () => {
     color: rgba(255, 255, 255, 0.8) !important;
     &:hover {
       background: rgba(255, 255, 255, 0.08);
-    }
-  }
-  .profile-main-btn {
-    border: 1px solid rgba(255, 255, 255, 0.15) !important;
-    background: rgba(255, 255, 255, 0.04) !important;
-    color: white !important;
-    &:hover {
-      background: rgba(255, 255, 255, 0.08) !important;
-      border-color: rgba(255, 255, 255, 0.3) !important;
-      transform: translateY(-2px);
     }
   }
 }

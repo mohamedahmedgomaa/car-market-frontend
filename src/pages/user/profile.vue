@@ -4,6 +4,10 @@ import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 
 import userApi from '@/api/userApi.js'
+import authSellerApi from '@/api/seller/authSellerApi.js'
+import { useSellerAuth } from '@/stores/sellerAuth'
+import { useUserAuth } from '@/stores/userAuth'
+import { accountInitials, currentAccount, saveAccountData } from '@/utils/account.js'
 import CarsSection from '@/views/front-pages/landing-page/cars-section.vue'
 
 definePage({ meta: { layout: 'front', public: false } })
@@ -17,20 +21,10 @@ const savingProfile = ref(false)
 const profileError = ref('')
 const successMessage = ref('')
 
-const getCachedUser = () => {
-  try {
-    const raw = localStorage.getItem('user_data') || localStorage.getItem('seller_data')
-    return raw ? JSON.parse(raw) : null
-  } catch {
-    return null
-  }
-}
+const { type: accountType, data: cachedUser } = currentAccount()
+const isSeller = accountType === 'seller'
 
-const cachedUser = getCachedUser()
 const me = ref(cachedUser)
-const avatarPreview = ref(null)
-const avatarFile = ref(null)
-const avatarInput = ref(null)
 
 const form = ref({
   name: cachedUser?.name || '',
@@ -38,17 +32,10 @@ const form = ref({
   email: cachedUser?.email || '',
 })
 
-const isSeller = computed(() => {
-  return localStorage.getItem('user_type') === 'seller' || !!localStorage.getItem('seller_token') || !!me.value?.store_name
-})
-
 const ensureAuth = () => {
-  const token = localStorage.getItem('user_token') || localStorage.getItem('seller_token')
-  if (!token) {
-    router.push('/login')
-    return false
-  }
-  return true
+  if (currentAccount().type) return true
+  router.push('/login')
+  return false
 }
 
 const normalizeMe = (res) => {
@@ -66,16 +53,18 @@ const loadMe = async () => {
 
   try {
     let u = null
-    // Try userApi.me()
     try {
-      const res = await userApi.me()
+      const res = isSeller ? await authSellerApi.getMe() : await userApi.me()
       u = normalizeMe(res)
     } catch (apiErr) {
-      console.warn('userApi.me() failed, falling back to cached user', apiErr)
+      console.warn('Loading the profile failed, falling back to cached data', apiErr)
     }
 
+    // The session may have just expired
+    if (!ensureAuth()) return
+
     if (!u?.id) {
-      u = getCachedUser()
+      u = currentAccount().data
     }
 
     if (u) {
@@ -85,9 +74,7 @@ const loadMe = async () => {
         phone: u.phone ?? form.value.phone ?? '',
         email: u.email ?? form.value.email ?? '',
       }
-      try {
-        localStorage.setItem('user_data', JSON.stringify(u))
-      } catch {}
+      storeAccount(u)
     } else {
       profileError.value = locale.value === 'ar' ? 'تعذّر تحميل بيانات المستخدم' : 'Could not load user data'
     }
@@ -101,15 +88,31 @@ const loadMe = async () => {
   }
 }
 
-const handleAvatarChange = (event) => {
-  const file = event.target.files[0]
-  if (!file) return
-  avatarFile.value = file
-  avatarPreview.value = URL.createObjectURL(file)
+// Keep the saved login data and the navbar in step with the profile
+const storeAccount = (data) => {
+  saveAccountData(data)
+  if (isSeller) {
+    const store = useSellerAuth()
+    store.seller = data
+    store.user = data
+  } else {
+    useUserAuth().user = data
+  }
 }
 
-const triggerAvatarSelect = () => {
-  if (avatarInput.value) avatarInput.value.click()
+// A showroom and a user can share the same id, so each account type saves through its own endpoint
+const updateAccount = async (payload) => {
+  const res = isSeller
+    ? await authSellerApi.updateProfile(payload)
+    : await userApi.update(me.value.id, payload)
+
+  me.value = { ...me.value, ...normalizeMe(res) }
+  storeAccount(me.value)
+}
+
+const showSuccess = (message) => {
+  successMessage.value = message
+  setTimeout(() => { successMessage.value = '' }, 4000)
 }
 
 const saveProfile = async () => {
@@ -121,30 +124,12 @@ const saveProfile = async () => {
   successMessage.value = ''
 
   try {
-    let payload
-    if (avatarFile.value) {
-      payload = new FormData()
-      payload.append('name', String(form.value.name || '').trim())
-      payload.append('phone', String(form.value.phone || '').trim())
-      payload.append('avatar', avatarFile.value)
-    } else {
-      payload = {
-        name: String(form.value.name || '').trim(),
-        phone: String(form.value.phone || '').trim(),
-      }
-    }
+    await updateAccount({
+      name: String(form.value.name || '').trim(),
+      phone: String(form.value.phone || '').trim(),
+    })
 
-    const res = await userApi.update(me.value.id, payload)
-    const updated = normalizeMe(res) || {}
-    me.value = { ...me.value, ...updated }
-    
-    // update localStorage cache if exists
-    try {
-      localStorage.setItem('user_data', JSON.stringify(me.value))
-    } catch {}
-
-    successMessage.value = locale.value === 'ar' ? 'تم حفظ التغييرات بنجاح!' : 'Profile updated successfully!'
-    setTimeout(() => { successMessage.value = '' }, 4000)
+    showSuccess(locale.value === 'ar' ? 'تم حفظ التغييرات بنجاح!' : 'Profile updated successfully!')
   } catch (e) {
     console.error(e)
     profileError.value = locale.value === 'ar' ? 'فشل حفظ التغييرات' : 'Failed to save profile'
@@ -153,47 +138,18 @@ const saveProfile = async () => {
   }
 }
 
-// User Listed Cars Filter Params
+// Cars belong to showroom accounts only; `filter[user_id]` returns favorites, not listings
 const myCarsParams = computed(() => {
-  if (!me.value?.id) return null
+  if (!isSeller || !me.value?.id) return null
   return {
-    'filter[user_id]': me.value.id,
+    'filter[seller_id]': me.value.id,
     sort: '-created_at',
   }
 })
 
-const myCarsViewAllTo = computed(() => {
-  if (!me.value?.id) return { path: '/user/cars' }
-  return {
-    path: '/user/cars',
-    query: { 'filter[user_id]': me.value.id, sort: '-created_at' },
-  }
-})
-
-const getInitials = (name) => {
-  if (!name) return 'U'
-  const parts = String(name).trim().split(' ')
-  if (parts.length >= 2 && parts[0] && parts[parts.length - 1]) {
-    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
-  }
-  return String(name).slice(0, 2).toUpperCase() || 'U'
-}
-
-const userAvatarUrl = computed(() => {
-  if (avatarPreview.value) return avatarPreview.value
-  if (me.value?.avatar_url) return me.value.avatar_url
-  if (me.value?.avatar) return me.value.avatar
-  if (me.value?.store_logo) return me.value.store_logo
-  return null
-})
-
-const handleLogout = () => {
-  localStorage.removeItem('user_token')
-  localStorage.removeItem('user_data')
-  localStorage.removeItem('seller_token')
-  localStorage.removeItem('seller_data')
-  localStorage.removeItem('user_type')
-  window.dispatchEvent(new Event('auth:changed'))
+const handleLogout = async () => {
+  if (localStorage.getItem('seller_token')) await useSellerAuth().logout()
+  if (localStorage.getItem('user_token')) await useUserAuth().logout()
   router.push('/login')
 }
 
@@ -270,21 +226,21 @@ onMounted(refreshAll)
           </div>
         </VAlert>
 
+        <VAlert v-if="profileError" type="error" variant="tonal" class="mb-4" closable @click:close="profileError = ''">
+          {{ profileError }}
+        </VAlert>
+
+        <VAlert v-if="successMessage" type="success" variant="tonal" class="mb-4">
+          {{ successMessage }}
+        </VAlert>
+
         <!-- Profile Header / Banner Card -->
         <VCard class="profile-header-card pa-6 rounded-3xl elevation-8 mb-8 border relative overflow-hidden">
           <div class="d-flex flex-column flex-md-row align-center align-md-start gap-6 relative z-1">
-            <!-- Avatar Circle with Upload Trigger -->
-            <div class="avatar-wrapper relative">
-              <VAvatar size="110" color="primary" class="profile-avatar elevation-8 font-weight-black text-h3">
-                <img v-if="userAvatarUrl" :src="userAvatarUrl" alt="Avatar" class="avatar-img" />
-                <span v-else class="text-white">{{ getInitials(me.name) }}</span>
-              </VAvatar>
-
-              <button class="avatar-upload-btn" @click="triggerAvatarSelect" :title="locale === 'ar' ? 'تغيير الصورة' : 'Change Photo'">
-                <VIcon icon="tabler-camera" size="18" />
-              </button>
-              <input ref="avatarInput" type="file" accept="image/*" class="d-none" @change="handleAvatarChange" />
-            </div>
+            <VAvatar size="110" color="primary" class="profile-avatar elevation-8 font-weight-black text-h3">
+              <img v-if="me.store_logo" :src="me.store_logo" alt="" class="avatar-img" />
+              <span v-else class="text-white">{{ accountInitials(me) }}</span>
+            </VAvatar>
 
             <!-- User Info Summary -->
             <div class="flex-grow-1 text-center text-md-start">
@@ -322,7 +278,7 @@ onMounted(refreshAll)
                   {{ locale === 'ar' ? 'تعديل البيانات' : 'Edit Profile' }}
                 </VBtn>
 
-                <VBtn variant="outlined" color="primary" rounded="pill" to="/user/favorites" class="px-5 font-weight-bold">
+                <VBtn v-if="!isSeller" variant="outlined" color="primary" rounded="pill" to="/user/favorites" class="px-5 font-weight-bold">
                   <VIcon icon="tabler-heart" size="18" class="me-2" />
                   {{ locale === 'ar' ? 'المفضلة' : 'Favorites' }}
                 </VBtn>
@@ -333,7 +289,7 @@ onMounted(refreshAll)
 
         <!-- Quick Stats Overview Bar -->
         <VRow class="mb-8">
-          <VCol cols="12" sm="4">
+          <VCol cols="12" :sm="isSeller ? 6 : 4">
             <VCard class="stat-box pa-5 rounded-2xl border text-center h-100" elevation="4">
               <VAvatar color="primary" variant="tonal" size="48" class="mb-3">
                 <VIcon icon="tabler-car" size="24" />
@@ -347,7 +303,7 @@ onMounted(refreshAll)
             </VCard>
           </VCol>
 
-          <VCol cols="12" sm="4">
+          <VCol v-if="!isSeller" cols="12" sm="4">
             <VCard class="stat-box pa-5 rounded-2xl border text-center h-100 cursor-pointer" elevation="4" @click="router.push('/user/favorites')">
               <VAvatar color="error" variant="tonal" size="48" class="mb-3">
                 <VIcon icon="tabler-heart" size="24" />
@@ -361,7 +317,7 @@ onMounted(refreshAll)
             </VCard>
           </VCol>
 
-          <VCol cols="12" sm="4">
+          <VCol cols="12" :sm="isSeller ? 6 : 4">
             <VCard class="stat-box pa-5 rounded-2xl border text-center h-100" elevation="4">
               <VAvatar color="success" variant="tonal" size="48" class="mb-3">
                 <VIcon icon="tabler-user-check" size="24" />
@@ -416,33 +372,51 @@ onMounted(refreshAll)
 
           <!-- TAB 1: MY LISTED CARS -->
           <div v-if="activeTab === 'my-cars'" class="tab-content">
-            <div class="d-flex align-center justify-space-between mb-6 flex-wrap gap-4">
-              <div>
-                <h3 class="text-h4 font-weight-black mb-1">
-                  {{ locale === 'ar' ? 'سياراتي المعروضة للبيع' : 'My Listed Cars' }}
-                </h3>
-                <p class="text-body-2 text-medium-emphasis mb-0">
-                  {{ locale === 'ar' ? 'إدارة واستعراض كافة السيارات التي قمت بإضافتها' : 'Manage and view all your published vehicle listings' }}
-                </p>
+            <template v-if="isSeller">
+              <div class="d-flex align-center justify-space-between mb-6 flex-wrap gap-4">
+                <div>
+                  <h3 class="text-h4 font-weight-black mb-1">
+                    {{ locale === 'ar' ? 'سياراتي المعروضة للبيع' : 'My Listed Cars' }}
+                  </h3>
+                  <p class="text-body-2 text-medium-emphasis mb-0">
+                    {{ locale === 'ar' ? 'الإعلانات المنشورة لمعرضك. الإعلانات اللي لسه تحت المراجعة هتلاقيها في لوحة التحكم.' : 'Your published listings. Listings still under review are in your dashboard.' }}
+                  </p>
+                </div>
+
+                <VBtn color="primary" rounded="pill" to="/seller/cars/create" class="font-weight-bold">
+                  <VIcon icon="tabler-plus" size="18" class="me-2" />
+                  {{ locale === 'ar' ? 'إضافة سيارة جديدة' : 'Add New Car' }}
+                </VBtn>
               </div>
 
-              <VBtn color="primary" rounded="pill" to="/user/sell" class="font-weight-bold">
-                <VIcon icon="tabler-plus" size="18" class="me-2" />
-                {{ locale === 'ar' ? 'إضافة سيارة جديدة' : 'Add New Car' }}
+              <CarsSection
+                v-if="myCarsParams"
+                embedded
+                :title="locale === 'ar' ? 'إعلاناتي' : 'My Ads'"
+                :subtitle="locale === 'ar' ? 'السيارات المنشورة من معرضك' : 'Cars published by your showroom'"
+                :limit="12"
+                :params="myCarsParams"
+                viewAllTo="/seller/cars"
+              />
+            </template>
+
+            <div v-else class="py-8 text-center">
+              <VAvatar color="primary" variant="tonal" size="64" class="mb-4">
+                <VIcon icon="tabler-building-store" size="32" />
+              </VAvatar>
+              <h3 class="text-h4 font-weight-black mb-2">
+                {{ locale === 'ar' ? 'مفيش إعلانات على حسابك' : 'No listings on this account' }}
+              </h3>
+              <p class="text-body-1 text-medium-emphasis mb-6">
+                {{ locale === 'ar'
+                  ? 'نشر العربيات متاح دلوقتي لحسابات البائعين والمعارض. افتح حساب بائع وابدأ تعرض عربياتك.'
+                  : 'Listing cars is currently available to seller and showroom accounts. Open a seller account to start.' }}
+              </p>
+              <VBtn color="primary" size="large" rounded="pill" to="/seller/register" class="font-weight-bold px-8">
+                <VIcon icon="tabler-building-store" size="20" class="me-2" />
+                {{ locale === 'ar' ? 'افتح حساب بائع' : 'Open a seller account' }}
               </VBtn>
             </div>
-
-            <!-- Embedded CarsSection for user's uploaded cars -->
-            <CarsSection
-              v-if="myCarsParams"
-              embedded
-              :title="locale === 'ar' ? 'إعلاناتي' : 'My Ads'"
-              :subtitle="locale === 'ar' ? 'قائمة السيارات التي أضفتها على المنصة' : 'Cars uploaded by your account'"
-              :limit="12"
-              :approvedOnly="false"
-              :params="myCarsParams"
-              :viewAllTo="myCarsViewAllTo"
-            />
           </div>
 
           <!-- TAB 2: ACCOUNT DETAILS & EDIT -->
@@ -451,30 +425,8 @@ onMounted(refreshAll)
               {{ locale === 'ar' ? 'تعديل البيانات الشخصية' : 'Edit Account Details' }}
             </h3>
             <p class="text-body-2 text-medium-emphasis text-center mb-6">
-              {{ locale === 'ar' ? 'قم بتحديث اسمك، رقم هاتفك وصورتك الشخصية' : 'Update your profile name, phone number, and avatar' }}
+              {{ locale === 'ar' ? 'حدّث اسمك ورقم هاتفك' : 'Update your name and phone number' }}
             </p>
-
-            <VAlert v-if="profileError" type="error" variant="tonal" class="mb-4" closable>
-              {{ profileError }}
-            </VAlert>
-
-            <VAlert v-if="successMessage" type="success" variant="tonal" class="mb-4" closable>
-              {{ successMessage }}
-            </VAlert>
-
-            <!-- Avatar Preview in Edit -->
-            <div class="text-center mb-6">
-              <VAvatar size="90" color="primary" class="elevation-4 mb-2">
-                <img v-if="userAvatarUrl" :src="userAvatarUrl" alt="Avatar" class="avatar-img" />
-                <span v-else class="text-white text-h4 font-weight-black">{{ getInitials(me.name) }}</span>
-              </VAvatar>
-              <div>
-                <VBtn variant="tonal" color="primary" size="small" rounded="pill" @click="triggerAvatarSelect">
-                  <VIcon icon="tabler-photo" size="16" class="me-1" />
-                  {{ locale === 'ar' ? 'تغيير الصورة الشخصية' : 'Change Profile Picture' }}
-                </VBtn>
-              </div>
-            </div>
 
             <VForm @submit.prevent="saveProfile">
               <VRow>
@@ -533,7 +485,7 @@ onMounted(refreshAll)
             </h3>
 
             <VRow>
-              <VCol cols="12" sm="6" md="4">
+              <VCol v-if="!isSeller" cols="12" sm="6" md="4">
                 <VCard class="pa-6 rounded-2xl border text-center h-100 shortcut-card" elevation="4" to="/user/favorites">
                   <VAvatar color="error" variant="tonal" size="56" class="mb-4">
                     <VIcon icon="tabler-heart" size="28" />
@@ -557,7 +509,7 @@ onMounted(refreshAll)
                 </VCard>
               </VCol>
 
-              <VCol cols="12" sm="6" md="4">
+              <VCol v-if="isSeller" cols="12" sm="6" md="4">
                 <VCard class="pa-6 rounded-2xl border text-center h-100 shortcut-card" elevation="4" to="/seller/dashboard">
                   <VAvatar color="amber" variant="tonal" size="56" class="mb-4">
                     <VIcon icon="tabler-dashboard" size="28" />
@@ -610,11 +562,6 @@ onMounted(refreshAll)
   }
 }
 
-.avatar-wrapper {
-  position: relative;
-  display: inline-block;
-}
-
 .profile-avatar {
   border: 3px solid rgba(var(--v-theme-primary), 0.6);
   background: linear-gradient(135deg, #FF6B00, #FF9F43) !important;
@@ -625,29 +572,6 @@ onMounted(refreshAll)
   width: 100%;
   height: 100%;
   object-fit: cover;
-}
-
-.avatar-upload-btn {
-  position: absolute;
-  bottom: 4px;
-  right: 4px;
-  background: rgb(var(--v-theme-primary));
-  color: #fff;
-  border: 2px solid #1a202c;
-  border-radius: 50%;
-  width: 32px;
-  height: 32px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  box-shadow: 0 4px 10px rgba(0,0,0,0.4);
-  transition: all 0.2s ease;
-
-  &:hover {
-    transform: scale(1.15);
-    background: #ff8533;
-  }
 }
 
 .stat-box {

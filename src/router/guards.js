@@ -52,7 +52,7 @@ export function setupGuards(router) {
       }
 
       // protected
-      return userToken ? next() : next('/login')
+      return userToken || sellerToken ? next() : next('/login')
     }
 
     // باقي الموقع (الصفحة العامة، تفاصيل السيارة، الخ)

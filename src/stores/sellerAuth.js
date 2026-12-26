@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import sellerApi from '@/api/sellerApi'
+import { clearSellerSession } from '@/utils/account.js'
 
 export const useSellerAuth = defineStore('sellerAuth', {
   state: () => ({
@@ -67,11 +68,7 @@ export const useSellerAuth = defineStore('sellerAuth', {
         this.token = null
         this.seller = null
         this.user = null
-        localStorage.removeItem('seller_token')
-        localStorage.removeItem('seller_data')
-        if (localStorage.getItem('user_type') === 'seller') {
-          localStorage.removeItem('user_type')
-        }
+        clearSellerSession()
         window.dispatchEvent(new Event('auth:changed'))
       }
     },

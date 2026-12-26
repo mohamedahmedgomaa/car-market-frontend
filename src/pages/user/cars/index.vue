@@ -7,7 +7,10 @@ import carsUserApi from '@/api/user/carUserApi.js'
 import brandUserApi from '@/api/user/brandUserApi.js'
 import modelUserApi from '@/api/user/modelUserApi.js'
 import CarsSection from '@/views/front-pages/landing-page/cars-section.vue'
-import { customBrandFilter, sortBrands, matchBrand, brandArabicMap, translateText } from '@/utils/brandTranslations.js'
+import { customBrandFilter, sortBrands, matchBrand, translateText } from '@/utils/brandTranslations.js'
+import { fetchListedBrandTypes, onlyListedBrands } from '@/utils/listedBrands.js'
+import { resolveSearchType, searchListings } from '@/utils/smartSearch.js'
+import { userSession } from '@/utils/account.js'
 
 definePage({
   meta: { layout: 'front', public: true },
@@ -66,18 +69,8 @@ const putBetween = (obj, key, from, to) => {
   if (a !== '' || b !== '') obj[`filter[${key}]`] = `${a}.${b}`
 }
 
-const getAuth = () => {
-  const token = localStorage.getItem('user_token')
-  let userId = null
-  try {
-    const u = JSON.parse(localStorage.getItem('user_data') || 'null')
-    userId = u?.id ? Number(u.id) : null
-  } catch {}
-  return { token, userId }
-}
-
 const normalizeFavFields = (car) => {
-  const { token, userId } = getAuth()
+  const { token, userId } = userSession()
   const favArr = Array.isArray(car?.favorites) ? car.favorites : []
   car.is_favorited = favArr.some(f => f.user_id === userId)
   return car
@@ -134,6 +127,7 @@ const total = ref(0)
 const page = ref(1)
 const currentOffset = ref(20)
 const brands = ref([])
+const listedBrandTypes = ref(null)
 const draftModels = ref([])
 const isAdvancedOpen = ref(false)
 
@@ -280,16 +274,37 @@ const buildParams = (p = 1) => {
   return params
 }
 
+// Turn free text into the ids of matching listings; the other filters still apply on the server
+const MAX_TEXT_MATCHES = 200
+
+const applySmartText = async params => {
+  const text = params['filter[global]']
+  if (!text) return []
+
+  const result = await searchListings(text)
+  if (!result) return [] // Listings unavailable: keep the server's plain text search
+
+  const ids = result.cars.slice(0, MAX_TEXT_MATCHES).map(c => c.id)
+  delete params['filter[global]']
+  params['filter[id]'] = ids.join(',') || '0'
+
+  return ids
+}
+
 const fetchCars = async () => {
   loading.value = true
   cars.value = []
 
   try {
     const mainParams = buildParams(page.value)
+    const rankedIds = await applySmartText(mainParams)
     
     // Fetch main filtered results (single API request)
     const res = await carsUserApi.getAll(mainParams)
     const { items, total: tt } = normalizeCars(res.data)
+
+    // Best text matches first, unless the visitor picked a sort order
+    if (rankedIds.length && !sort.value) items.sort((a, b) => rankedIds.indexOf(a.id) - rankedIds.indexOf(b.id))
 
     cars.value = items.map(normalizeFavFields)
     total.value = tt
@@ -399,137 +414,29 @@ const applyFilters = async () => {
 
   const d = draft.value
 
-  let detectedBrandId = d.brandId
-  let detectedModelId = d.modelId
-  let detectedYear = null
-  let queryText = d.q ? d.q.trim().toLowerCase()
-    .replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
-    .replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)) : ''
+  let brandId = d.brandId
+  let modelId = d.modelId
+  let type = d.type
+  const text = d.q?.trim() || ''
 
-  // Smart Parsing if text is provided
-  if (queryText) {
-    const yearMatch = queryText.match(/\b(19\d{2}|20\d{2})\b/)
-    if (yearMatch) {
-      detectedYear = Number(yearMatch[1])
-      queryText = queryText.replace(yearMatch[0], '').trim()
-    }
-    
-    const sortedBrands = [...brands.value].sort((a, b) => {
-      const aLen = Math.max(a.name?.en?.length || 0, a.originalName?.en?.length || 0)
-      const bLen = Math.max(b.name?.en?.length || 0, b.originalName?.en?.length || 0)
-      return bLen - aLen
-    })
-    
-    let foundBrandId = null
-    for (const brand of sortedBrands) {
-      if (matchBrand(brand, queryText)) {
-        foundBrandId = brand.id
-        const nameEn = String(brand.originalName?.en || brand.originalName || brand.name?.en || brand.name || '').toLowerCase()
-        const nameAr = String(brand.originalName?.ar || brand.name?.ar || '').toLowerCase()
-        
-        let removed = false
-        if (nameEn && queryText.includes(nameEn)) {
-          queryText = queryText.replace(nameEn, '').trim()
-          removed = true
-        }
-        if (!removed && nameAr && queryText.includes(nameAr)) {
-          queryText = queryText.replace(nameAr, '').trim()
-        }
-        if (!removed) {
-          for (const [key, aliases] of Object.entries(brandArabicMap)) {
-            if (key === nameEn || nameEn.includes(key)) {
-               for (const alias of aliases) {
-                 const al = alias.toLowerCase()
-                 if (queryText.includes(al)) {
-                   queryText = queryText.replace(al, '').trim()
-                   removed = true
-                   break
-                 }
-               }
-            }
-            if(removed) break;
-          }
-        }
-        if (!removed && (queryText === nameEn || queryText === nameAr)) {
-          queryText = ''
-        }
-        break
-      }
-    }
-    
-    if (foundBrandId && foundBrandId !== detectedBrandId) {
-      detectedBrandId = foundBrandId
-      detectedModelId = null // Brand changed via text search
-    }
-    
-    if (detectedBrandId) {
-      try {
-        const mRes = await modelUserApi.getAll({ 'filter[brand_id]': detectedBrandId })
-        const models = mRes.data?.data || mRes.data || []
-        const sortedModels = [...models].sort((a, b) => (b.name?.en?.length || 0) - (a.name?.en?.length || 0))
-        
-        let foundModelId = null
-        for (const model of sortedModels) {
-          const mNameEn = String(model.name?.en || model.name || '').toLowerCase()
-          if (mNameEn && queryText.includes(mNameEn)) {
-            foundModelId = model.id
-            queryText = queryText.replace(mNameEn, '').trim()
-            break
-          }
-        }
-        
-        if (foundModelId) {
-          detectedModelId = foundModelId
-        }
-      } catch (e) {
-         console.error('Failed to parse models', e)
-      }
-    }
-    
+  if (text && text !== firstQueryVal(route.query['filter[global]'])) {
+    const result = await searchListings(text)
+    type = resolveSearchType(result, d.type)
 
-    
-    // Auto-detect vehicle type (car or bike) based on text or brand
-    const bikeKeywords = ['m1000rr', 's1000rr', 'gsxr', 'ninja', 'cbr', 'yzf', 'ducati', 'yamaha', 'kawasaki', 'harley', 'ktm']
-    const textLower = queryText.toLowerCase() || (idValue ? idValue.toLowerCase() : '')
-    const isBikeKeyword = bikeKeywords.some(k => textLower.includes(k))
-    
-    let isBikeBrand = false
-    if (detectedBrandId) {
-      const brandObj = brands.value.find(b => b.id === detectedBrandId)
-      if (brandObj && brandObj.type === 'motorcycle') {
-        isBikeBrand = true
-      }
-    }
-    
-    if (isBikeKeyword || isBikeBrand) {
-      d.type = 'motorcycle'
-    } else if (detectedBrandId) {
-      const brandObj = brands.value.find(b => b.id === detectedBrandId)
-      if (brandObj && brandObj.type === 'car') {
-        d.type = 'car'
-      }
+    // New text wins over a brand picked earlier that it doesn't match
+    if (brandId && result?.cars.length && !result.cars.some(c => c.brand_id === brandId)) {
+      brandId = null
+      modelId = null
     }
   }
 
-  // If we fully parsed into brand, we can clear global search. Otherwise send original text.
-  if (detectedBrandId || detectedYear) {
-    delete query['filter[global]']
-    // optionally, if there's still leftover text, we could put it in global, 
-    // but typically users just write "bmw x6 2025"
-    if (queryText && queryText.length > 1 && !detectedModelId) {
-       query['filter[global]'] = queryText
-    }
-  } else if (d.q && d.q.trim()) {
-    query['filter[global]'] = d.q.trim()
-  } else {
-    delete query['filter[global]']
-  }
+  if (text) query['filter[global]'] = text; else delete query['filter[global]']
 
-  if (d.type) query['filter[type]'] = d.type; else delete query['filter[type]']
+  if (type) query['filter[type]'] = type; else delete query['filter[type]']
   if (d.condition) query['filter[condition]'] = d.condition; else delete query['filter[condition]']
   
-  if (detectedBrandId) query['filter[brand_id]'] = detectedBrandId; else delete query['filter[brand_id]']
-  if (detectedModelId) query['filter[model_id]'] = detectedModelId; else delete query['filter[model_id]']
+  if (brandId) query['filter[brand_id]'] = brandId; else delete query['filter[brand_id]']
+  if (modelId) query['filter[model_id]'] = modelId; else delete query['filter[model_id]']
   
   if (d.transmission) query['filter[transmission]'] = d.transmission; else delete query['filter[transmission]']
   if (d.fuelType) query['filter[fuel_type]'] = d.fuelType; else delete query['filter[fuel_type]']
@@ -555,12 +462,7 @@ const applyFilters = async () => {
 
   if (d.featureIds?.length) query['filter[feature_ids]'] = d.featureIds.join(','); else delete query['filter[feature_ids]']
 
-  if (detectedYear) {
-    putBetween(query, 'year_between', detectedYear, detectedYear)
-  } else {
-    putBetween(query, 'year_between', d.yearFrom, d.yearTo)
-  }
-  
+  putBetween(query, 'year_between', d.yearFrom, d.yearTo)
   putBetween(query, 'price_between', d.priceFrom, d.priceTo)
   putBetween(query, 'mileage_between', d.mileageFrom, d.mileageTo)
 
@@ -678,8 +580,7 @@ const selectedModelName = computed(() => {
 })
 
 const modalFilteredBrands = computed(() => {
-  const type = draft.value.type || 'car'
-  let items = (brands.value || []).filter(b => !b.type || b.type === type)
+  let items = onlyListedBrands(brands.value || [], listedBrandTypes.value, draft.value.type)
   items = sortBrands(items)
 
   if (!brandSearchQuery.value.trim()) return items
@@ -716,12 +617,13 @@ const fetchBrands = async () => {
   }
 }
 
-const openBrandDialog = () => {
+const openBrandDialog = async () => {
   brandDialogOpen.value = true
   brandSearchQuery.value = ''
-  if (brands.value.length === 0) {
-    fetchBrands()
-  }
+  brandsLoading.value = true
+  listedBrandTypes.value = await fetchListedBrandTypes()
+  await fetchBrands()
+  brandsLoading.value = false
 }
 
 const selectBrand = (brand) => {
@@ -774,6 +676,7 @@ const loadMoreCars = async () => {
     delete baseParams.perPage
     baseParams.offset = currentOffset.value
     baseParams.limit = 10
+    await applySmartText(baseParams)
 
     const res = await carsUserApi.getAll(baseParams)
     const { items, total: tt } = normalizeCars(res.data)

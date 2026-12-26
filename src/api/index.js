@@ -1,5 +1,6 @@
 import axios from "axios"
 import { trackApiStart, trackApiEnd } from "../composables/useApiProgress.js"
+import { clearSellerSession, currentAccount } from "../utils/account.js"
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || 'https://api.negmcars.com/api',
@@ -88,13 +89,15 @@ api.interceptors.response.use(
         }
         return Promise.reject(error)
       } else if (url.startsWith("/seller/")) {
-        localStorage.removeItem("seller_token")
-        localStorage.removeItem("seller_data")
+        clearSellerSession()
         if (currentPath.startsWith("/seller") && currentPath !== "/seller/login") {
           window.location.href = "/seller/login"
         }
         return Promise.reject(error)
       } else {
+        // A user-only endpoint refusing a showroom token says nothing about the showroom session
+        if (currentAccount().type === "seller") return Promise.reject(error)
+
         localStorage.removeItem("user_token")
         localStorage.removeItem("user_data")
         if (currentPath.startsWith("/user") && currentPath !== "/login") {

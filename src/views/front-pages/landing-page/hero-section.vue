@@ -8,6 +8,9 @@ import brandUserApi from '@/api/user/brandUserApi.js'
 import modelUserApi from '@/api/user/modelUserApi.js'
 import carsUserApi from '@/api/user/carUserApi.js'
 import { customBrandFilter, sortBrands, matchBrand, translateText } from '@/utils/brandTranslations.js'
+import { fetchListedBrandTypes, onlyListedBrands } from '@/utils/listedBrands.js'
+import { fetchListings } from '@/utils/listings.js'
+import { rankListings, resolveSearchType, searchListings } from '@/utils/smartSearch.js'
 import { getActiveVideoBanner, resolveVideoSource } from '@/utils/videoBannerStorage.js'
 import defaultPromoVideo from '@/assets/vedio/start vedio/فديو الاعلان v8.mp4'
 
@@ -127,9 +130,8 @@ const buildQuery = () => {
   if (filters.value.condition) q['filter[condition]'] = filters.value.condition
   if (filters.value.brandId) q['filter[brand_id]'] = filters.value.brandId
   if (filters.value.modelId) q['filter[model_id]'] = filters.value.modelId
-  if (smartSearch.value) q['filter[global]'] = smartSearch.value
 
-  putBetween(q, 'km_between', filters.value.kmMin, filters.value.kmMax)
+  putBetween(q, 'mileage_between', filters.value.kmMin, filters.value.kmMax)
 
   const pf = toNumOrNull(filters.value.priceFrom)
   const pt = toNumOrNull(filters.value.priceTo)
@@ -209,171 +211,60 @@ const onAdIdSearch = async () => {
   }
 }
 
+// Top button: free text / Ad ID only (with the car-bike and condition switches above it)
 const onSearch = async () => {
+  isSuggestOpen.value = false
+
   // If Ad ID was provided, validate it first without leaving the page if it does not exist
   if (adIdSearch.value && adIdSearch.value.trim()) {
     await onAdIdSearch()
     return
   }
 
-  if (!smartSearch.value) {
-    router.push({
-      path: '/user/cars',
-      query: buildQuery(),
-    })
-    return
-  }
+  const text = smartSearch.value?.trim()
+  const query = { 'filter[status]': 'approved' }
+  if (filters.value.condition) query['filter[condition]'] = filters.value.condition
+  if (text) query['filter[global]'] = text
+  query['filter[type]'] = text
+    ? resolveSearchType(await searchListings(text), filters.value.type)
+    : filters.value.type
 
-  let queryText = String(smartSearch.value).trim().toLowerCase()
-    .replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
-    .replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))
+  router.push({ path: '/user/cars', query })
+}
 
-  // ✅ Smart Parsing: extract Brand, Model, Year from queryText (e.g. BMW 320, X5, 2025)
-  // Numeric text like "320" will be treated as car/model search, NOT as an Ad ID redirect!
+// Bottom button: the filters below the search bar
+const onFilterSearch = () => {
+  router.push({ path: '/user/cars', query: buildQuery() })
+}
 
-  // ✅ Smart Parsing: extract Brand, Model, Year from queryText
-  let detectedBrandId = null
-  let detectedModelId = null
-  let detectedYear = null
+/* =========================
+   ✅ Live suggestions
+========================= */
+const MAX_SUGGESTIONS = 5
+const listings = ref([])
+const isSuggestOpen = ref(false)
 
-  // 1. Detect Year (any 4 digit number starting with 19 or 20)
-  const yearMatch = queryText.match(/\b(19\d{2}|20\d{2})\b/)
-  if (yearMatch) {
-    detectedYear = Number(yearMatch[1])
-    queryText = queryText.replace(yearMatch[0], '').trim()
-  }
+const openSuggestions = async () => {
+  isSuggestOpen.value = true
+  listings.value = (await fetchListings()) || []
+}
 
-  // 2. Detect Brand
-  if (safeBrandsList.value.length > 0) {
-    // Sort brands by longest name first to match "alfa romeo" before "alfa"
-    const sortedBrands = [...safeBrandsList.value].sort((a, b) => {
-      const aLen = Math.max(a.name?.length || 0, a.originalName?.en?.length || 0)
-      const bLen = Math.max(b.name?.length || 0, b.originalName?.en?.length || 0)
-      return bLen - aLen
-    })
+const suggestions = computed(() => {
+  const text = smartSearch.value?.trim() || ''
+  if (text.length < 2 || !listings.value.length) return null
 
-    for (const brand of sortedBrands) {
-      if (matchBrand(brand, queryText)) {
-        detectedBrandId = brand.id
-        // Try to remove brand name from query to avoid matching model loosely
-        const nameEn = String(brand.originalName?.en || brand.originalName || brand.name?.en || brand.name || '').toLowerCase()
-        const nameAr = String(brand.originalName?.ar || brand.name?.ar || '').toLowerCase()
-        
-        let removed = false
-        if (nameEn && queryText.includes(nameEn)) {
-          queryText = queryText.replace(nameEn, '').trim()
-          removed = true
-        }
-        if (!removed && nameAr && queryText.includes(nameAr)) {
-          queryText = queryText.replace(nameAr, '').trim()
-        }
-        // Also check aliases if not removed
-        if (!removed) {
-          for (const [key, aliases] of Object.entries(brandArabicMap)) {
-            if (key === nameEn || nameEn.includes(key)) {
-               for (const alias of aliases) {
-                 const al = alias.toLowerCase()
-                 if (queryText.includes(al)) {
-                   queryText = queryText.replace(al, '').trim()
-                   removed = true
-                   break
-                 }
-               }
-            }
-            if(removed) break;
-          }
-        }
-        
-        // Final fallback: if queryText is exactly equal to the brand name (or very close), just clear it
-        if (!removed && (queryText === nameEn || queryText === nameAr)) {
-          queryText = ''
-        }
+  const result = rankListings(listings.value, text)
+  const sameType = result.cars.filter(c => c.type === filters.value.type)
+  const cars = sameType.length || !result.exact ? sameType : result.cars
 
-        break
-      }
-    }
-  }
+  return { exact: result.exact, cars: cars.slice(0, MAX_SUGGESTIONS) }
+})
 
-  // 3. Detect Model (if Brand was found)
-  if (detectedBrandId) {
-    try {
-      const mRes = await modelUserApi.getAll({ 'filter[brand_id]': detectedBrandId })
-      const models = mRes.data?.data || mRes.data || []
-      const sortedModels = [...models].sort((a, b) => (b.name?.en?.length || 0) - (a.name?.en?.length || 0))
-      for (const model of sortedModels) {
-        const mNameEn = String(model.name?.en || model.name || '').toLowerCase()
-        if (mNameEn && queryText.includes(mNameEn)) {
-          detectedModelId = model.id
-          break
-        }
-      }
-    } catch (e) {
-      console.error('Failed to fetch models for parsing', e)
-    }
-  }
+const suggestionImage = car => (car.images?.find(i => i.is_main) || car.images?.[0])?.path
 
-  // 4. Fallback: If no Brand was found, check ALL models
-  if (!detectedBrandId && !detectedModelId && queryText && allModelsList.value.length > 0) {
-    const sortedAllModels = [...allModelsList.value].sort((a, b) => (b.name?.en?.length || 0) - (a.name?.en?.length || 0))
-    for (const model of sortedAllModels) {
-      const mNameEn = String(model.name?.en || model.name || '').toLowerCase()
-      if (mNameEn && (queryText === mNameEn || queryText.startsWith(mNameEn + ' ') || queryText.endsWith(' ' + mNameEn) || queryText.includes(` ${mNameEn} `))) {
-        detectedModelId = model.id
-        if (model.brand_id) {
-          detectedBrandId = model.brand_id
-        }
-        queryText = queryText.replace(mNameEn, '').trim()
-        break
-      }
-    }
-  }
-
-  // Build query and merge with smart parsed fields
-  const finalQuery = buildQuery()
-  
-  // Auto-detect type if we used smart search
-  if (smartSearch.value) {
-    const bikeKeywords = ['m1000rr', 's1000rr', 'gsxr', 'ninja', 'cbr', 'yzf', 'ducati', 'yamaha', 'kawasaki', 'harley', 'ktm']
-    const textLower = String(smartSearch.value).toLowerCase()
-    const isBikeKeyword = bikeKeywords.some(k => textLower.includes(k))
-    
-    let isBikeBrand = false
-    if (detectedBrandId) {
-      const brandObj = safeBrandsList.value.find(b => b.id === detectedBrandId)
-      if (brandObj && brandObj.type === 'motorcycle') {
-        isBikeBrand = true
-      }
-    }
-    
-    if (isBikeKeyword || isBikeBrand) {
-      finalQuery['filter[type]'] = 'motorcycle'
-    } else if (detectedBrandId) {
-       const brandObj = safeBrandsList.value.find(b => b.id === detectedBrandId)
-       if (brandObj && brandObj.type === 'car') {
-         finalQuery['filter[type]'] = 'car'
-       }
-    }
-  }
-
-  // Clean up global filter if we parsed successfully
-  if (detectedBrandId || detectedYear) {
-    delete finalQuery['filter[global]']
-    
-    // If there's still leftover text that looks substantial, we can put it in global
-    if (queryText && queryText.length > 1 && !detectedModelId) {
-      finalQuery['filter[global]'] = queryText
-    }
-  }
-
-  if (detectedBrandId) finalQuery['filter[brand_id]'] = detectedBrandId
-  if (detectedModelId) finalQuery['filter[model_id]'] = detectedModelId
-  if (detectedYear) finalQuery['filter[year_between]'] = `${detectedYear}.${detectedYear}`
-
-
-  router.push({
-    path: '/user/cars',
-    query: finalQuery,
-  })
+const openSuggestion = car => {
+  isSuggestOpen.value = false
+  router.push(`/user/cars/${car.id}`)
 }
 
 const resetFilters = () => {
@@ -396,22 +287,10 @@ const resetFilters = () => {
 /* =========================
    ✅ Hero UI state
 ========================= */
-const hasUserToggledAdvanced = ref(false)
-const showAdvanced = ref(typeof window !== 'undefined' ? window.innerWidth >= 960 : true)
+const isAdvancedOpen = ref(false)
 
-watch(
-  () => display.mdAndUp.value,
-  (isDesktop) => {
-    if (!hasUserToggledAdvanced.value) {
-      showAdvanced.value = isDesktop
-    }
-  },
-)
-
-const toggleAdvanced = () => {
-  hasUserToggledAdvanced.value = true
-  showAdvanced.value = !showAdvanced.value
-}
+// Desktop always shows the filters; smaller screens open them on demand
+const showAdvanced = computed(() => display.mdAndUp.value || isAdvancedOpen.value)
 
 const activeAdvancedCount = computed(() => {
   const f = filters.value
@@ -419,17 +298,12 @@ const activeAdvancedCount = computed(() => {
     .filter(v => v !== null && v !== undefined && String(v).trim() !== '').length
 })
 
-const trustItems = computed(() => [
-  { icon: 'tabler-circle-check-filled', text: t('trustVerifiedSellers') },
-  { icon: 'tabler-circle-check-filled', text: t('trustReviewedAds') },
-  { icon: 'tabler-circle-check-filled', text: t('trustFreeBrowsing') },
-])
-
 /* =========================
    ✅ Data Fetching
 ========================= */
 const brandsList = ref([])
 const modelsList = ref([])
+const listedBrandTypes = ref(null)
 const isBrandsLoading = ref(false)
 const yearsList = Array.from({ length: 40 }, (_, i) => new Date().getFullYear() - i)
 
@@ -474,14 +348,15 @@ const modelDialogOpen = ref(false)
 const modelSearchQuery = ref('')
 const modelsLoading = ref(false)
 
-const openBrandDialog = () => {
+const openBrandDialog = async () => {
   brandSearchQuery.value = ''
   brandDialogOpen.value = true
+  isBrandsLoading.value = true
+  listedBrandTypes.value = await fetchListedBrandTypes()
   if (brandsList.value.length === 0) {
-    fetchBrands()
-  } else {
-    isBrandsLoading.value = false
+    await fetchBrands()
   }
+  isBrandsLoading.value = false
 }
 
 const selectBrand = (b) => {
@@ -516,7 +391,7 @@ const selectedBrandName = computed(() => {
 
 const modalFilteredBrands = computed(() => {
   const type = filters.value.type || 'car'
-  let items = (brandsList.value || []).filter((b) => !b.type || b.type === type)
+  let items = onlyListedBrands(brandsList.value || [], listedBrandTypes.value, type)
   items = sortBrands(items)
 
   if (!brandSearchQuery.value.trim()) return items
@@ -920,22 +795,18 @@ onBeforeUnmount(() => {
       <div class="hero-main-grid">
         <!-- Start: Headline + Search -->
         <div class="hero-search-area animate-fade-in-up">
-          <span class="hero-eyebrow">
-            <VIcon icon="tabler-rosette-discount-check" size="16" />
-            {{ t('heroEyebrow') }}
-          </span>
-
-          <h1 class="hero-title">
-            {{ t('heroTitle1') }}
-            <span class="hero-title__accent">{{ t('heroTitleAccent') }}</span>
-          </h1>
-
-          <p class="hero-subtitle">
-            {{ t('heroSubtitle') }}
-          </p>
-
           <!-- Search Panel -->
           <div class="search-panel">
+            <div class="search-panel__head">
+              <h1 class="hero-welcome">
+                {{ t('heroWelcome') }} <span>{{ t('heroWelcomeBrand') }}</span>
+              </h1>
+              <p class="hero-eyebrow">
+                <VIcon icon="tabler-rosette-discount-check" size="18" />
+                {{ t('heroEyebrow') }}
+              </p>
+            </div>
+
             <!-- Type + Condition + Reset -->
             <div class="search-panel__top">
               <div class="premium-toggle-group">
@@ -975,7 +846,7 @@ onBeforeUnmount(() => {
             </div>
 
             <!-- Main search bar -->
-            <div class="search-bar">
+            <div class="search-bar" @focusout="isSuggestOpen = false">
               <VTextField
                 v-model="smartSearch"
                 :placeholder="t('searchPlaceholder')"
@@ -985,8 +856,11 @@ onBeforeUnmount(() => {
                 prepend-inner-icon="tabler-search"
                 class="search-bar__input search-bar__input--main"
                 :dir="$i18n.locale === 'ar' ? 'rtl' : 'ltr'"
+                autocomplete="off"
+                @focus="openSuggestions"
+                @keydown.esc="isSuggestOpen = false"
                 @keydown.enter.prevent="onSearch"
-                @update:model-value="onSmartSearchInput"
+                @update:model-value="val => { openSuggestions(); onSmartSearchInput(val) }"
               />
               <span class="search-bar__divider" />
               <VTextField
@@ -1012,14 +886,40 @@ onBeforeUnmount(() => {
               >
                 {{ t('searchBtn') }}
               </VBtn>
+
+              <!-- Live suggestions -->
+              <div
+                v-if="isSuggestOpen && suggestions"
+                class="search-suggest"
+                @mousedown.prevent
+              >
+                <p v-if="!suggestions.cars.length" class="search-suggest__note">
+                  {{ t('searchNoMatches') }}
+                </p>
+                <p v-else-if="!suggestions.exact" class="search-suggest__note">
+                  {{ t('searchClosest') }}
+                </p>
+                <button
+                  v-for="car in suggestions.cars"
+                  :key="car.id"
+                  type="button"
+                  class="search-suggest__item"
+                  @click="openSuggestion(car)"
+                >
+                  <img v-if="suggestionImage(car)" :src="suggestionImage(car)" alt="" class="search-suggest__img" />
+                  <span v-else class="search-suggest__img" />
+                  <span class="search-suggest__name">{{ _t(car.brand?.name) }} {{ _t(car.model?.name) }} {{ car.year }}</span>
+                  <span v-if="Number(car.price)" class="search-suggest__price">{{ formatWithCommas(Math.round(car.price)) }} EG</span>
+                </button>
+              </div>
             </div>
 
             <!-- Advanced filters toggle -->
             <button
               type="button"
-              class="advanced-toggle"
+              class="advanced-toggle d-md-none"
               :aria-expanded="showAdvanced"
-              @click="toggleAdvanced"
+              @click="isAdvancedOpen = !isAdvancedOpen"
             >
               <VIcon icon="tabler-adjustments-horizontal" size="16" />
               <span>{{ showAdvanced ? t('lessFilters') : t('moreFilters') }}</span>
@@ -1084,6 +984,32 @@ onBeforeUnmount(() => {
                   </div>
                 </div>
 
+                <!-- Year -->
+                <div class="form-group">
+                  <VSelect
+                    v-model="filters.yearFrom"
+                    :items="safeYearsList"
+                    :label="t('fromYear')"
+                    density="compact"
+                    variant="outlined"
+                    hide-details
+                    class="premium-input"
+                  />
+                </div>
+                <div class="form-group">
+                  <VSelect
+                    ref="yearToSelect"
+                    v-model="filters.yearTo"
+                    v-model:menu="isYearToMenuOpen"
+                    :items="yearsToList"
+                    :label="t('toYear')"
+                    density="compact"
+                    variant="outlined"
+                    hide-details
+                    class="premium-input"
+                  />
+                </div>
+
                 <!-- Price -->
                 <div class="form-group">
                   <VTextField
@@ -1116,32 +1042,6 @@ onBeforeUnmount(() => {
                   />
                 </div>
 
-                <!-- Year -->
-                <div class="form-group">
-                  <VSelect
-                    v-model="filters.yearFrom"
-                    :items="safeYearsList"
-                    :label="t('fromYear')"
-                    density="compact"
-                    variant="outlined"
-                    hide-details
-                    class="premium-input"
-                  />
-                </div>
-                <div class="form-group">
-                  <VSelect
-                    ref="yearToSelect"
-                    v-model="filters.yearTo"
-                    v-model:menu="isYearToMenuOpen"
-                    :items="yearsToList"
-                    :label="t('toYear')"
-                    density="compact"
-                    variant="outlined"
-                    hide-details
-                    class="premium-input"
-                  />
-                </div>
-
                 <!-- KM -->
                 <div class="form-group">
                   <VTextField
@@ -1170,38 +1070,36 @@ onBeforeUnmount(() => {
                     inputmode="numeric"
                     maxlength="7"
                     @keypress="isNumberKey"
-                    @keyup.enter="onSearch"
+                    @keyup.enter="onFilterSearch"
                   />
                 </div>
+
+                <VBtn
+                  color="primary"
+                  height="48"
+                  class="search-main-btn search-filters-btn"
+                  prepend-icon="tabler-adjustments-search"
+                  @click="onFilterSearch"
+                >
+                  {{ t('searchByFilters') }}
+                </VBtn>
               </div>
             </VExpandTransition>
-          </div>
 
-          <!-- Trust row + sell link -->
-          <div class="hero-trust">
-            <div
-              v-for="item in trustItems"
-              :key="item.text"
-              class="hero-trust__item"
+            <RouterLink
+              to="/user/sell"
+              class="hero-sell-link"
+              :class="{ 'hero-sell-link--ltr': locale !== 'ar' }"
             >
-              <VIcon :icon="item.icon" size="18" />
-              <span>{{ item.text }}</span>
-            </div>
+              <VIcon icon="tabler-circle-plus" size="18" />
+              <span>{{ t('heroSellLink') }}</span>
+              <VIcon
+                :icon="locale === 'ar' ? 'tabler-arrow-narrow-left' : 'tabler-arrow-narrow-right'"
+                size="18"
+                class="hero-sell-link__arrow"
+              />
+            </RouterLink>
           </div>
-
-          <RouterLink
-            to="/user/sell"
-            class="hero-sell-link"
-            :class="{ 'hero-sell-link--ltr': locale !== 'ar' }"
-          >
-            <VIcon icon="tabler-circle-plus" size="18" />
-            <span>{{ t('heroSellLink') }}</span>
-            <VIcon
-              :icon="locale === 'ar' ? 'tabler-arrow-narrow-left' : 'tabler-arrow-narrow-right'"
-              size="18"
-              class="hero-sell-link__arrow"
-            />
-          </RouterLink>
         </div>
 
         <!-- Right: Ads Column -->
@@ -1645,7 +1543,7 @@ onBeforeUnmount(() => {
 .hero-search-area {
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: flex-start;
   min-width: 0;
 }
 
@@ -1666,50 +1564,51 @@ onBeforeUnmount(() => {
 /* =========================================
    HERO — Headline
    ========================================= */
-.hero-eyebrow {
-  display: inline-flex;
-  align-self: flex-start;
+.search-panel__head {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  padding: 6px 14px;
-  border: 1px solid rgba(255, 107, 0, 0.3);
-  border-radius: 999px;
-  background: rgba(255, 107, 0, 0.1);
-  color: var(--hero-accent);
-  font-size: 0.8rem;
-  font-weight: 700;
+  justify-content: space-between;
+  gap: 6px 16px;
   margin-block-end: 18px;
 }
 
-.hero-title {
-  margin: 0 0 14px;
+.hero-welcome {
+  margin: 0;
   color: var(--hero-text);
-  font-size: clamp(1.9rem, 1.2rem + 2.4vw, 3.1rem);
-  font-weight: 900;
-  letter-spacing: -0.5px;
-  line-height: 1.2;
+  font-size: 1.7rem;
+  font-weight: 800;
+  letter-spacing: 0;
+  line-height: 1.35;
+
+  span {
+    color: var(--hero-accent);
+  }
 }
 
-.hero-title__accent {
-  background: linear-gradient(135deg, var(--hero-accent) 0%, #ffb547 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-
-.hero-subtitle {
-  max-width: 540px;
-  margin: 0 0 20px;
+.hero-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
   color: var(--hero-muted);
-  font-size: 1.02rem;
-  line-height: 1.7;
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.5;
+
+  .v-icon {
+    color: var(--hero-accent);
+  }
 }
 
 /* =========================================
    HERO — Search panel
    ========================================= */
 .search-panel {
-  padding: 18px;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  padding: 24px;
   border: 1px solid var(--hero-line);
   border-radius: 24px;
   background: rgba(var(--v-theme-surface), 0.72);
@@ -1795,6 +1694,8 @@ onBeforeUnmount(() => {
 
 /* Main search bar */
 .search-bar {
+  position: relative;
+  z-index: 5;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1823,10 +1724,10 @@ onBeforeUnmount(() => {
   :deep(.v-field__input) {
     display: flex !important;
     align-items: center !important;
-    min-height: 44px !important;
+    min-height: 48px !important;
     padding-block: 0 !important;
     color: var(--hero-text) !important;
-    font-size: 0.95rem;
+    font-size: 1rem;
     font-weight: 600;
   }
 
@@ -1922,9 +1823,93 @@ onBeforeUnmount(() => {
 /* Advanced grid */
 .search-form-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  flex: 1 1 auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+  align-content: space-evenly;
   padding-block-start: 12px;
+}
+
+/* Secondary action: the main search button stays the only filled one */
+.search-filters-btn {
+  grid-column: 1 / -1;
+  border: 1.5px solid rgba(255, 107, 0, 0.55) !important;
+  background: rgba(255, 107, 0, 0.1) !important;
+  box-shadow: none !important;
+  color: var(--hero-accent) !important;
+
+  &:hover {
+    background: rgba(255, 107, 0, 0.18) !important;
+    box-shadow: none !important;
+  }
+}
+
+/* Live suggestions */
+.search-suggest {
+  position: absolute;
+  inset-block-start: calc(100% + 8px);
+  inset-inline: 0;
+  overflow: hidden;
+  padding: 6px;
+  border: 1px solid rgba(255, 107, 0, 0.35);
+  border-radius: 16px;
+  background: rgb(var(--v-theme-surface));
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.4);
+}
+
+.search-suggest__note {
+  margin: 0;
+  padding: 8px 10px;
+  color: var(--hero-muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.search-suggest__item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 6px 10px 6px 6px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--hero-text);
+  cursor: pointer;
+  font-family: inherit;
+  text-align: start;
+
+  &:hover,
+  &:focus-visible {
+    background: rgba(255, 107, 0, 0.12);
+    outline: none;
+  }
+}
+
+.search-suggest__img {
+  flex-shrink: 0;
+  width: 56px;
+  height: 40px;
+  border-radius: 8px;
+  background: var(--hero-surface);
+  object-fit: cover;
+}
+
+.search-suggest__name {
+  flex: 1 1 auto;
+  overflow: hidden;
+  min-width: 0;
+  font-size: 0.9rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.search-suggest__price {
+  flex-shrink: 0;
+  color: var(--hero-accent);
+  font-size: 0.85rem;
+  font-weight: 800;
 }
 
 .form-group {
@@ -1938,15 +1923,15 @@ onBeforeUnmount(() => {
 }
 
 .premium-input :deep(.v-field) {
-  height: 46px !important;
+  height: 50px !important;
   border-radius: 12px !important;
   background: rgba(var(--v-theme-on-surface), 0.03) !important;
 }
 
 .premium-input :deep(.v-field__input) {
-  min-height: 46px !important;
+  min-height: 50px !important;
   padding-block: 0 !important;
-  font-size: 0.88rem !important;
+  font-size: 0.95rem !important;
 }
 
 .premium-input :deep(.v-field__outline) {
@@ -1959,28 +1944,7 @@ onBeforeUnmount(() => {
 }
 
 .premium-input :deep(.v-label) {
-  font-size: 0.82rem !important;
-}
-
-/* Trust row */
-.hero-trust {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px 22px;
-  margin-block-start: 22px;
-}
-
-.hero-trust__item {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--hero-muted);
-  font-size: 0.88rem;
-  font-weight: 600;
-
-  .v-icon {
-    color: #22c55e;
-  }
+  font-size: 0.9rem !important;
 }
 
 .hero-sell-link {
@@ -1988,7 +1952,7 @@ onBeforeUnmount(() => {
   align-self: flex-start;
   align-items: center;
   gap: 8px;
-  margin-block-start: 16px;
+  margin-block-start: 14px;
   color: var(--hero-accent);
   font-size: 0.92rem;
   font-weight: 800;
@@ -2449,12 +2413,6 @@ onBeforeUnmount(() => {
 /* =========================================
    ✅ RESPONSIVE
    ========================================= */
-@media (max-width: 1280px) {
-  .search-form-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
 @media (max-width: 1200px) {
   .hero-main-grid {
     grid-template-columns: 1fr;
@@ -2502,14 +2460,17 @@ onBeforeUnmount(() => {
     padding-inline: 12px;
   }
 
-  .hero-eyebrow {
+  .search-panel__head {
+    gap: 0 12px;
     margin-block-end: 12px;
-    font-size: 0.72rem;
   }
 
-  .hero-subtitle {
-    margin-block-end: 18px;
-    font-size: 0.92rem;
+  .hero-welcome {
+    font-size: 1.3rem;
+  }
+
+  .hero-eyebrow {
+    font-size: 0.78rem;
   }
 
   .search-panel {
@@ -2622,46 +2583,41 @@ onBeforeUnmount(() => {
     font-size: 0.78rem;
   }
 
+  .search-suggest__name {
+    white-space: normal;
+  }
+
   .search-form-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
     padding-block-start: 8px;
   }
 
-  .filter-trigger-btn {
-    height: 38px;
+  .search-form-grid .filter-trigger-btn {
+    height: 44px;
     padding: 0 10px;
     border-radius: 10px;
   }
 
-  .filter-trigger-label {
-    font-size: 9px;
+  .search-form-grid .filter-trigger-label {
+    font-size: 0.68rem;
   }
 
-  .filter-trigger-value {
-    font-size: 11.5px;
+  .search-form-grid .filter-trigger-value {
+    font-size: 0.82rem;
   }
 
   .premium-input :deep(.v-field) {
-    height: 38px !important;
+    height: 44px !important;
     border-radius: 10px !important;
   }
 
   .premium-input :deep(.v-field__input) {
-    min-height: 38px !important;
-    font-size: 0.8rem !important;
+    min-height: 44px !important;
+    font-size: 0.85rem !important;
   }
 
   .premium-input :deep(.v-label) {
-    font-size: 0.75rem !important;
-  }
-
-  .hero-trust {
-    gap: 8px 16px;
-  }
-
-  .hero-trust__item {
-    font-size: 0.8rem;
+    font-size: 0.82rem !important;
   }
 
   .ad-label,
@@ -2720,7 +2676,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 46px;
+  height: 50px;
   background: rgba(var(--v-theme-on-surface), 0.03);
   border: 1px solid rgba(var(--v-theme-on-surface), 0.12);
   border-radius: 12px;
@@ -2762,16 +2718,15 @@ onBeforeUnmount(() => {
 }
 
 .filter-trigger-label {
-  font-size: 10px;
-  line-height: 1.1;
-  opacity: 0.5;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
+  font-size: 0.75rem;
+  line-height: 1.3;
+  opacity: 0.65;
 }
 
 .filter-trigger-value {
-  font-size: 13px;
+  font-size: 0.92rem;
   font-weight: 700;
+  line-height: 1.35;
   color: rgba(var(--v-theme-on-surface), 0.95);
   white-space: nowrap;
   overflow: hidden;

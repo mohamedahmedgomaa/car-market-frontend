@@ -6,6 +6,8 @@ import carsUserApi from '@/api/user/carUserApi.js'
 import brandUserApi from '@/api/user/brandUserApi.js'
 import CarsSection from '@/views/front-pages/landing-page/cars-section.vue'
 import { sortBrands, matchBrand, translateText } from '@/utils/brandTranslations.js'
+import { fetchListedBrandTypes, onlyListedBrands } from '@/utils/listedBrands.js'
+import { userSession } from '@/utils/account.js'
 
 definePage({
   meta: { layout: 'front', public: true },
@@ -25,6 +27,7 @@ const currentOffset = ref(20)
 
 // Brand Picker Dialog State
 const brands = ref([])
+const listedBrandTypes = ref(null)
 const brandsLoading = ref(false)
 const brandDialogOpen = ref(false)
 const brandSearchQuery = ref('')
@@ -42,20 +45,10 @@ const _t = (val, parentObj = null) => {
   return translateText(val, locale.value || 'ar', parentObj)
 }
 
-const getAuth = () => {
-  const token = localStorage.getItem('user_token')
-  let userId = null
-  try {
-    const u = JSON.parse(localStorage.getItem('user_data') || 'null')
-    userId = u?.id ? Number(u.id) : null
-  } catch {}
-  return { token, userId }
-}
-
 const normalizeFavFields = (car) => {
-  const { userId } = getAuth()
+  const { userId } = userSession()
   const favArr = Array.isArray(car?.favorites) ? car.favorites : []
-  car.is_favorited = favArr.some(f => f.user_id === userId)
+  car.is_favorited = !!userId && favArr.some(f => Number(f.user_id ?? f.id) === userId)
   return car
 }
 
@@ -89,10 +82,7 @@ const selectedBrandName = computed(() => {
 
 const modalFilteredBrands = computed(() => {
   const type = draft.value.type
-  let items = brands.value || []
-  if (type) {
-    items = items.filter(b => !b.type || b.type === type)
-  }
+  let items = onlyListedBrands(brands.value || [], listedBrandTypes.value, type)
   items = sortBrands(items)
 
   if (!brandSearchQuery.value.trim()) return items
@@ -126,12 +116,13 @@ const fetchBrands = async () => {
   }
 }
 
-const openBrandDialog = () => {
+const openBrandDialog = async () => {
   brandDialogOpen.value = true
   brandSearchQuery.value = ''
-  if (brands.value.length === 0) {
-    fetchBrands()
-  }
+  brandsLoading.value = true
+  listedBrandTypes.value = await fetchListedBrandTypes({ bestDealsOnly: true })
+  await fetchBrands()
+  brandsLoading.value = false
 }
 
 const selectBrand = (brand) => {

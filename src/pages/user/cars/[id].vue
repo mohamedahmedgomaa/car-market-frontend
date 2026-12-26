@@ -46,6 +46,7 @@ const car = ref(null)
 
 const API_BASE = import.meta.env.VITE_BASE_URL
 import { useI18n } from 'vue-i18n'
+import { userSession } from '@/utils/account.js'
 const { t: _t, locale } = useI18n({ useScope: 'global' })
 const siteLogo = useGenerateImageVariant(logoDark, logoLight)
 const compareStore = useCompareStore()
@@ -282,22 +283,12 @@ const formatHorsepower = (val) => {
 // -------------------------
 // ✅ Favorites (Details page)
 // -------------------------
-const getAuth = () => {
-  const token = localStorage.getItem('user_token')
-  let userId = null
-  try {
-    const u = JSON.parse(localStorage.getItem('user_data') || 'null')
-    userId = u?.id ? Number(u.id) : null
-  } catch {}
-  return { token, userId }
-}
-
 const isFav = computed(() => !!car.value?.is_favorited)
 
 const ensureFavFields = (c) => {
   if (!c) return c
 
-  const { token, userId } = getAuth()
+  const { token, userId } = userSession()
   const isAuthed = !!token
 
   const favArr = Array.isArray(c.favorites) ? c.favorites : []
@@ -323,8 +314,8 @@ const ensureFavFields = (c) => {
 }
 
 const toggleFavorite = async () => {
-  const { token } = getAuth()
-  if (!token) return router.push('/login')
+  const { token } = userSession()
+  if (!token) return router.push('/user/favorites')
   if (!car.value?.id) return
 
   try {

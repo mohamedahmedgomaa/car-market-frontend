@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useSellerAuth } from '@/stores/sellerAuth'
 import { useUserAuth } from '@/stores/userAuth'
+import reportSellerApi from '@/api/seller/reportSellerApi.js'
 import { useI18n } from 'vue-i18n'
 
 definePage({ meta: { layout: 'front', public: true } })
@@ -71,13 +72,30 @@ const userDisplayName = computed(() => {
   return extractLocalizedText(u.name) || (locale.value === 'ar' ? 'عزيزي البائع' : 'User')
 })
 
-// Showroom dynamic stats
-const stats = ref([
-  { title: 'Active Ads', title_ar: 'الإعلانات النشطة', count: '1', icon: 'tabler-car', color: 'primary' },
-  { title: 'Total Leads', title_ar: 'اتصالات المشترين', count: '48', icon: 'tabler-message-share', color: 'success' },
-  { title: 'Rating', title_ar: 'التقييم', count: '4.9 ★', icon: 'tabler-star', color: 'warning' },
-  { title: 'Showroom Rank', title_ar: 'مرتبة المعرض', count: 'PRO', icon: 'tabler-badge-check', color: 'info' }
-])
+// Real numbers from the showroom's reports; hidden until they load
+const overview = ref(null)
+
+const stats = computed(() => {
+  if (!overview.value) return []
+  const { inventory = {}, engagement = {} } = overview.value
+
+  return [
+    { title: 'Active Ads', title_ar: 'الإعلانات النشطة', count: inventory.approved ?? 0, icon: 'tabler-car', color: 'primary' },
+    { title: 'Under Review', title_ar: 'تحت المراجعة', count: inventory.pending ?? 0, icon: 'tabler-clock', color: 'warning' },
+    { title: 'Views', title_ar: 'المشاهدات', count: engagement.total_views ?? 0, icon: 'tabler-eye', color: 'info' },
+    { title: 'Calls & WhatsApp', title_ar: 'مكالمات وواتساب', count: engagement.total_leads ?? 0, icon: 'tabler-message-share', color: 'success' },
+  ]
+})
+
+onMounted(async () => {
+  if (!isSellerLoggedIn.value) return
+  try {
+    const res = await reportSellerApi.getOverview()
+    overview.value = res.data?.data ?? null
+  } catch (e) {
+    console.error('Failed to load showroom stats', e)
+  }
+})
 
 const steps = [
   {
@@ -103,16 +121,16 @@ const steps = [
     title_ar: 'رفع صور عالية الجودة',
     title_en: 'Upload HD Photos',
     desc_ar: 'الصور الاحترافية تجذب المشترين! ارفع صوراً واضحة للسيارة من مختلف الزوايا والداخل.',
-    desc_en: 'Upload crisp interior & exterior photos to double your buyer response rate.',
+    desc_en: 'Upload crisp interior & exterior photos so buyers see the car clearly.',
     icon: 'tabler-camera',
     gradient: 'linear-gradient(135deg, #10B981 0%, #34D399 100%)'
   },
   {
     step: '04',
-    title_ar: 'انطلق واستقبل المشترين',
-    title_en: 'Go Live & Get Direct Offers',
-    desc_ar: 'يُنشر إعلانك فوراً في نتائج البحث، وسيتواصل معك المشترون مباشرة عبر الاتصال والواتساب.',
-    desc_en: 'Your listing goes live instantly! Interested buyers contact you directly with zero commission.',
+    title_ar: 'مراجعة ونشر الإعلان',
+    title_en: 'Review & Publish',
+    desc_ar: 'فريقنا بيراجع الإعلان الأول، وبعد الموافقة بيظهر في نتائج البحث ويتواصل معك المشترون بالاتصال والواتساب.',
+    desc_en: 'Our team reviews your listing first. Once approved, it appears in search and buyers contact you directly.',
     icon: 'tabler-rocket',
     gradient: 'linear-gradient(135deg, #00CFE8 0%, #1E90FF 100%)'
   }
@@ -144,8 +162,8 @@ const trustPills = [
     icon: 'tabler-bolt',
     title_ar: 'انتشار سريع في مصر',
     title_en: 'Nationwide Reach',
-    desc_ar: 'مشترون نشطون يومياً',
-    desc_en: 'Active buyers every day'
+    desc_ar: 'إعلانك يظهر في كل المحافظات',
+    desc_en: 'Visible in every governorate'
   }
 ]
 
@@ -216,13 +234,13 @@ const valueProps = [
           </p>
 
           <!-- Seller Stats Cards -->
-          <VRow class="max-w-950 mx-auto mb-10 justify-center">
+          <VRow v-if="stats.length" class="max-w-950 mx-auto mb-10 justify-center">
             <VCol v-for="stat in stats" :key="stat.title" cols="6" sm="3">
               <VCard class="stat-card pa-5 rounded-2xl text-center h-100" elevation="0">
                 <VAvatar :color="stat.color" variant="tonal" size="52" class="mb-3">
                   <VIcon :icon="stat.icon" size="26" />
                 </VAvatar>
-                <div class="text-h4 font-weight-black text-high-emphasis mb-1">{{ stat.count }}</div>
+                <div class="text-h4 font-weight-black text-high-emphasis mb-1">{{ Number(stat.count).toLocaleString('en-US') }}</div>
                 <div class="text-caption font-weight-bold text-medium-emphasis">
                   {{ locale === 'ar' ? stat.title_ar : stat.title }}
                 </div>
@@ -283,8 +301,8 @@ const valueProps = [
             </div>
             <p class="text-body-1 text-medium-emphasis mb-0 max-w-700 mx-auto line-height-1-6">
               {{ locale === 'ar'
-                ? 'نحن نضع اللمسات الأخيرة لإتاحة نشر سيارتك الشخصية مباشرة والتواصل الفوري مع آلاف المشترين الجادين في مصر بدون أي عمولة أو وسيط.'
-                : 'We are putting the final touches on direct vehicle listing so you can publish your car and connect with thousands of active buyers across Egypt with 0% commission.' }}
+                ? 'نحن نضع اللمسات الأخيرة لإتاحة نشر سيارتك الشخصية مباشرة والتواصل المباشر مع المشترين في مصر بدون أي عمولة أو وسيط.'
+                : 'We are putting the final touches on direct vehicle listing so you can publish your car and connect directly with buyers across Egypt with 0% commission.' }}
             </p>
           </div>
 
@@ -298,7 +316,7 @@ const valueProps = [
               class="px-8 py-3 font-weight-black text-subtitle-1"
             >
               <VIcon icon="tabler-clock" size="22" class="me-2" />
-              {{ locale === 'ar' ? 'قريباً • إتاحة النشر الفوري' : 'Coming Soon • Instant Listing' }}
+              {{ locale === 'ar' ? 'قريباً • نشر إعلانات الأفراد' : 'Coming Soon • Individual Listings' }}
             </VBtn>
 
             <VBtn
@@ -378,7 +396,7 @@ const valueProps = [
                   </h3>
                   <p class="text-body-2 text-medium-emphasis mb-6">
                     {{ locale === 'ar'
-                      ? 'احصل على صفحة معرض موثوقة، إمكانيات رفع غير محدودة، وشارة الشريك المعتمد في مصر.'
+                      ? 'احصل على صفحة معرض موثوقة، وشارة الشريك المعتمد في مصر.'
                       : 'Get a verified showroom profile, showcase your entire inventory, and get direct buyer inquiries.' }}
                   </p>
 
@@ -432,14 +450,14 @@ const valueProps = [
                   </h3>
                   <p class="text-body-2 text-medium-emphasis mb-6">
                     {{ locale === 'ar'
-                      ? 'أعن سيارتك بضغطة زر وتواصل مباشرة مع آلاف المشترين الجادين بدون أي عمولة أو وسيط.'
-                      : 'List your personal vehicle easily and connect with serious active buyers with 0% commission.' }}
+                      ? 'أعلن عن سيارتك بضغطة زر وتواصل مباشرة مع المشترين بدون أي عمولة أو وسيط.'
+                      : 'List your personal vehicle easily and connect with buyers with 0% commission.' }}
                   </p>
 
                   <div class="feature-bullets mb-8">
                     <div class="d-flex align-center gap-2 mb-2 text-body-2 text-medium-emphasis font-weight-medium">
                       <VIcon icon="tabler-circle-check-filled" size="18" color="success" />
-                      <span>{{ locale === 'ar' ? 'نشر سريع في دقيقة واحدة' : '1-Minute Quick Listing Process' }}</span>
+                      <span>{{ locale === 'ar' ? 'خطوات إضافة بسيطة' : 'Simple listing steps' }}</span>
                     </div>
                     <div class="d-flex align-center gap-2 mb-2 text-body-2 text-medium-emphasis font-weight-medium">
                       <VIcon icon="tabler-circle-check-filled" size="18" color="success" />

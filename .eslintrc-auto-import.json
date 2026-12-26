@@ -388,6 +388,19 @@
     "activeApiRequests": true,
     "isApiLoading": true,
     "trackApiEnd": true,
-    "trackApiStart": true
+    "trackApiStart": true,
+    "fetchListedBrandTypes": true,
+    "onlyListedBrands": true,
+    "fetchListings": true,
+    "rankListings": true,
+    "resolveSearchType": true,
+    "searchListings": true,
+    "accountPhoto": true,
+    "clearSellerSession": true,
+    "currentAccount": true,
+    "resizeImage": true,
+    "saveAccountData": true,
+    "userSession": true,
+    "accountInitials": true
   }
 }

@@ -8,6 +8,7 @@ import { useCompareStore } from '@/stores/compare'
 import logoDark from '@images/logo/logo-dark.png'
 import logoLight from '@images/logo/logo-light.png'
 import { useGenerateImageVariant } from '@core/composable/useGenerateImageVariant'
+import { userSession } from '@/utils/account.js'
 
 const router = useRouter()
 const { t, locale } = useI18n({ useScope: 'global' })
@@ -214,21 +215,11 @@ const normalizeCars = (payload) => {
   return []
 }
 
-const getAuth = () => {
-  const token = localStorage.getItem('user_token')
-  let userId = null
-  try {
-    const u = JSON.parse(localStorage.getItem('user_data') || 'null')
-    userId = u?.id ? Number(u.id) : null
-  } catch {}
-  return { token, userId }
-}
-
 const isFav = (car) => !!car?.is_favorited
 
 const toggleFavorite = async (car) => {
-  const { token } = getAuth()
-  if (!token) return router.push('/login')
+  const { token } = userSession()
+  if (!token) return router.push('/user/favorites')
 
   try {
     const res = await carsUserApi.toggleFavorite(car.id)
@@ -289,7 +280,7 @@ const fetchCars = async () => {
   localLoading.value = true
   localError.value = ''
 
-  const { token, userId } = getAuth()
+  const { token, userId } = userSession()
   const isAuthed = !!token
 
   try {
