@@ -1,0 +1,1 @@
+import{a as t}from"./index-DDF7yFLm.js";const o={getMe(){return t.get("/seller/auth/me")},updateProfile(e){return e instanceof FormData?(e.append("_method","POST"),t.post("/seller/auth/profile",e)):t.post("/seller/auth/profile",e)}};export{o as a};
